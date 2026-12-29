@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="LOGO 360 ile Logo Tiger dönem devrinde stok ve LOT farklarını, açık siparişleri ve ambar yetkilerini kontrol edin. Ücretsiz indirin ve bilgisayarınızda çalıştırın.">
+<meta property="og:title" content="LOGO 360 · Ücretsiz dönem devri kontrol aracı">
+<meta property="og:description" content="Kapanış ve açılışı karşılaştırın. Farkları inceleyin, Excel’e aktarın.">
+<meta name="theme-color" content="#f6f9ff">
+<title>LOGO 360 — Logo Tiger için dönem devri kontrolü</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="site.css">
+<script src="xlsx.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body id="basla">
+<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+<symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5m-10 4h6m-6 4h6"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6"/></symbol>
+<symbol id="sheet" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M10 9v12"/></symbol>
+<symbol id="screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m10 8 6 4-6 4z" stroke-width="1" fill="currentColor"/></symbol>
+</svg>
+<header><div class="wide">
+<a href="#basla" class="brand"><img alt="" width="38" height="38" src="mark.svg">LOGO <span>360</span></a>
+<nav aria-label="Ana menü"><a href="#demo">İnteraktif demo</a><a href="#kurulum">Nasıl çalışır?</a><a href="#sss">Sık sorulanlar</a></nav>
+<a class="git" href="https://github.com/OmerCarnacar/logo-360"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 .8a11.5 11.5 0 0 0-3.64 22.41c.57.1.78-.25.78-.55v-2.19c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.95.1-.74.4-1.25.73-1.53-2.55-.29-5.24-1.28-5.24-5.69 0-1.25.45-2.28 1.18-3.09-.12-.29-.51-1.46.12-3.05 0 0 .96-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.2c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .8Z"/></svg>GitHub<svg><use href="#go"/></svg></a>
+</div></header>
+<main>
+<div class="sky">
+<svg class="waves" aria-hidden="true" viewBox="0 0 1500 740" preserveAspectRatio="none"><defs><linearGradient id="fade"><stop stop-color="#426dff" stop-opacity=".56"/><stop offset=".41" stop-color="#90baff" stop-opacity="0"/><stop offset=".59" stop-color="#90baff" stop-opacity="0"/><stop offset="1" stop-color="#4864ff" stop-opacity=".56"/></linearGradient></defs><g id="lines"></g></svg>
+<section class="intro">
+<a class="tag" href="https://github.com/OmerCarnacar/logo-360/releases/latest"><i></i> v1.0.1 <span></span> Logo Tiger için ücretsiz araç <svg><use href="#go"/></svg></a>
+<h1>Dönem devrini<br><em>güvenle tamamlayın.</em></h1>
+<p>Stok ve LOT farklarını bulun, açık siparişleri ve ambar yetkilerini kontrol edin. Sonuçları tek tıkla Excel’e aktarın.</p>
+<div class="actions"><a class="primary" href="https://github.com/OmerCarnacar/logo-360/releases/download/v1.0.1/LOGO-360-v1.0.1.zip"><svg><use href="#down"/></svg>Ücretsiz indir</a>
+<a href="#demo"><svg><use href="#play"/></svg>Demoyu incele</a></div>
+<small><svg><use href="#screen"/></svg> Yerel çalışır <b>·</b> Üyelik gerekmez <b>·</b> ERP kayıtlarını değiştirmez</small>
+</section>
+<section id="demo" aria-label="Örnek veriyle etkileşimli tanıtım">
+<div class="window">
+<div class="bar"><div><strong>LOGO <span>360</span></strong><span class="sep"></span> Dönem kontrolü</div><span class="demoFlag"><i></i> Örnek veri</span></div>
+<div class="inner">
+<div class="title"><h2>Kontrol sonuçları</h2><div class="period">DEMO A <svg><use href="#next"/></svg> DEMO B</div></div>
+<div class="tools">
+<div class="tabs" role="group" aria-label="Kontrol türü">
+<button aria-pressed="true"><svg><use href="#box"/></svg>Stok ve LOT</button>
+<button aria-pressed="false"><svg><use href="#doc"/></svg>Siparişler</button>
+<button aria-pressed="false"><svg><use href="#shield"/></svg>Yetkiler</button>
+</div>
+<button id="excel"><svg><use href="#sheet"/></svg>Excel’e aktar</button>
+</div>
+<div class="tablewrap" tabindex="0" aria-label="Örnek kontrol sonuçları"><table><thead></thead><tbody></tbody></table></div>
+<p class="note" aria-live="polite"></p>
+<noscript>Demo için JavaScript’i etkinleştirin. Paketi indirmek için yukarıdaki bağlantıyı kullanabilirsiniz.</noscript>
+</div>
+</div>
+</section>
+</div>
+<section id="kurulum" class="block">
+<p class="over">NASIL ÇALIŞIR?</p>
+<h2>İlk kontrolünüzü üç adımda yapın</h2>
+<div class="steps">
+<article><span>01</span><h3>Paketi açın</h3><p>ZIP dosyasını bir klasöre çıkarın. <code>index.html</code> dosyasını Chrome veya Edge ile açın.</p></article>
+<article><span>02</span><h3>Planınızı oluşturun</h3><p>Firmanızı ve iki dönemi tanımlayın. Kontrol aşamalarınızı ekleyip istediğiniz sıraya koyun.</p></article>
+<article><span>03</span><h3>Sonuçları inceleyin</h3><p>Kapanış ve açılış dosyalarını seçin. Farkları filtreleyin ve inceleyeceğiniz kayıtları Excel’e aktarın.</p></article>
+</div>
+<a class="manual" href="https://github.com/OmerCarnacar/logo-360#readme">Dosya şablonları ve SQL bağlantı rehberi <svg><use href="#go"/></svg></a>
+</section>
+<section id="sss" class="block">
+<h2>Sık sorulanlar</h2>
+<details><summary>LOGO 360 ücretsiz mi?</summary><p>Evet. İndirip ücretsiz kullanabilir, boş dağıtım paketini değişiklik yapmadan ücretsiz paylaşabilirsiniz. LOGO 360 bağımsız bir araçtır.</p></details>
+<details><summary>Verilerim nereye gidiyor?</summary><p>Bu tanıtım sayfası yalnızca kurgusal örnekleri gösterir. İndirilen araç dosyalarınızı bilgisayarınızda işler. Planlarınız ve raporlarınız ticari veri içerebilir. Bunları herkese açık ortamlara yüklemeyin.</p></details>
+<details><summary>Hangi belgeleri inceleyebilirim?</summary><p>Talepleri, satınalma ve satış siparişlerini, faturaları, irsaliyeleri ve stok fişlerini satırlarıyla görebilirsiniz. Faturalanmamış irsaliyeleri ayrıca listeleyebilirsiniz.</p></details>
+<details><summary>Logo Tiger bağlantısı zorunlu mu?</summary><p>Hayır. Uygun biçimdeki CSV veya sekmeyle ayrılmış metin dosyaları yeterlidir. İsteğe bağlı SQL okuyucusu için Python, pyodbc ve Windows kimlik doğrulamalı, salt okunur bir ODBC bağlantısı gerekir.</p></details>
+<details><summary>Araç dönem devrini kendisi yapıyor mu?</summary><p>LOGO 360 farkları bulmanıza yardımcı olur. ERP’de fiş oluşturmaz ve yetkileri değiştirmez. Sonuçları kendi Logo raporlarınız ve onay kayıtlarınızla doğrulayın.</p></details>
+</section>
+</main>
+<footer><div class="wide"><a href="#basla" class="brand"><img alt="" width="30" height="30" src="mark.svg">LOGO <span>360</span></a><span>Bağımsız kontrol aracı. Resmî Logo ürünü değildir.</span><a href="https://github.com/OmerCarnacar/logo-360/releases/latest">Son sürüm <svg><use href="#go"/></svg></a></div></footer>
+</body></html>

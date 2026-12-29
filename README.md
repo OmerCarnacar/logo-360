@@ -1,5 +1,7 @@
 # LOGO 360
 
+[Tanıtım ve interaktif demo](https://omercarnacar.github.io/logo-360/) · [Ücretsiz indir](https://github.com/OmerCarnacar/logo-360/releases/latest)
+
 Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol aracı. Tarayıcıda çalışır. Kayıtları karşılaştırır ve inceleme listesi üretir. Devir fişi oluşturmaz, ERP verisini değiştirmez.
 
 ## İlk kullanım
