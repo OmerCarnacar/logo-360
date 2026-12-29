@@ -37,7 +37,7 @@
  $('remove').onclick=()=>{if(confirm('Tanım ve aşamaları kaldırılsın mı?')){plans.splice(plans.indexOf(current),1);select(null)}};
  $('stepAdd').onclick=()=>{const name=$('newStep').value.trim();if(name){current.steps.push({name,done:false});$('newStep').value='';draw()}};
  $('save').onclick=()=>{
-  const a=document.createElement('a');a.download='devir-plan.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(plans)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+  const a=document.createElement('a');a.download='LOGO-360-plan.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(plans)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
  };
  $('restore').onchange=async e=>{
   try{

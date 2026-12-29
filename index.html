@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Devir Kontrol</title>
+<title>LOGO 360</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#17384b;font:15px/1.55 "Segoe UI",Arial,sans-serif}main{max-width:1360px;margin:auto;padding:22px}
 header,section,article{background:white;border:1px solid #d4e2e8;border-radius:15px;padding:20px;margin-bottom:15px}
@@ -17,7 +17,7 @@ td:last-child{min-width:230px;white-space:normal}th{background:#143951;color:whi
 @media print{.tools,details,button,footer{display:none!important}header{color:#15374b;background:white}.scroll{max-height:none;overflow:visible}table{font-size:9pt}td,th{white-space:normal;padding:4px}td:last-child{min-width:0}tr{break-inside:avoid}main,section{padding:0}}
 </style></head>
 <body><main>
-<header class="flex"><div><small>DEVİR KONTROL &nbsp; · &nbsp; v1.0.0</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
+<header class="flex"><div><small>LOGO 360 &nbsp; · &nbsp; v1.0.1</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
 <section><div class="flex"><h2>Firma, dönem ve aşamalar</h2><select id="pick" aria-label="Plan"><option value="">Yeni tanım</option></select><button id="save">Planları kaydet</button><label>Plan ekle<input id="restore" type="file" accept=".json"></label></div>
 <p>Başlarken kendi tanımınızı ekleyin. Plan değişince ekrandaki raporlar temizlenir. Kapatmadan önce planlarınızı dosyaya kaydedin.</p>
 <div class="flex"><label>Firma<input id="company" placeholder="DEMO" maxlength="120"></label><label>Kapanış dönemi<input id="closing" placeholder="DEMO A" maxlength="120"></label><label>Açılış dönemi<input id="opening" placeholder="DEMO B" maxlength="120"></label>
@@ -60,7 +60,7 @@ function parse(s){
 function compare(a,b){
  const map=new Map();
  for(const [side,rows] of [a,b].entries())for(const r of rows){
-  const key=JSON.stringify(r.slice(0,5)),v=map.get(key)||[...r.slice(0,5),null,null];
+  const key=embedded&&a===embedded[0]?r[0]+'\t'+r[1]+'\t'+r[2]+'\t'+r[3]+'\t'+r[4]:JSON.stringify(r.slice(0,5)),v=map.get(key)||[r[0],r[1],r[2],r[3],r[4],null,null];
   if(auth(r[0])){if(v[side+5]!==null)throw Error('Aynı hesaba ve ambara ait birden fazla yetki satırı var.');v[side+5]=r[5]}
   else v[side+5]=(v[side+5]??0)+r[5];
   map.set(key,v)
@@ -91,7 +91,7 @@ function load(a,b,label){
 }
 function filter(){
  const q=$('q').value.toUpperCase().trim(),s=$('status').value;
- filtered=all.filter(v=>(!$('cat').value||v[0]===$('cat').value)&&(s==='all'||(s==='ok')===(v[8]==='Eşleşti'))&&v.join(' ').toUpperCase().includes(q));start=0;draw()
+ filtered=all.filter(v=>(!$('cat').value||v[0]===$('cat').value)&&(s==='all'||(s==='ok')===(v[8]==='Eşleşti'))&&(!q||v.join(' ').toUpperCase().includes(q)));start=0;draw()
 }
 const fmt=x=>typeof x==='number'?x.toLocaleString('tr-TR',{maximumFractionDigits:6}):x??'—';
 function draw(){
@@ -101,14 +101,16 @@ function draw(){
  $('prev').disabled=!start;$('next').disabled=start+80>=filtered.length;$('list').closest('.scroll').scrollTop=0
 }
 $('prev').onclick=()=>{start-=80;draw()};$('next').onclick=()=>{start+=80;draw()};
-$('q').oninput=$('status').onchange=$('cat').onchange=filter;
+let searchTimer;
+$('q').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(filter,180)};
+$('status').onchange=$('cat').onchange=filter;
 $('print').onclick=()=>window.print();
 $('check').onclick=async()=>{
  const r=++revision;try{if(!$('a').files.length||!$('b').files.length)throw Error('İki dosyayı da seçin.');
  const rows=await Promise.all(['a','b'].map(async id=>parse(await $(id).files[0].text())));if(r!==revision)return;load(...rows,'Yerel dosya karşılaştırması')}
  catch(e){$('msg').className='error';$('msg').textContent=e.message+' Önceki sonuçlar korunuyor.'}
 };
-$('export').onclick=()=>excelFile('Devir',[['Karşılaştırma',['Tür','Kod','Ambar','LOT','Birim','Kapanış','Açılış','Fark','Sonuç','Kontrol'],filtered]]);
+$('export').onclick=()=>{clearTimeout(searchTimer);filter();excelFile('LOGO-360-Karsilastirma',[['Karşılaştırma',['Tür','Kod','Ambar','LOT','Birim','Kapanış','Açılış','Fark','Sonuç','Kontrol'],filtered]])};
 $('reset').onclick=()=>{revision++;$('a').value=$('b').value='';load([],[],'Kapanış ve açılış dosyalarını seçin')};
 if(embedded)load(embedded[0],embedded[1],'DEMO · Yerel SQL karşılaştırması');else $('reset').click()
 </script><script src="xlsx.js"></script><script src="plans.js"></script><script src="documents.js"></script></body></html>

@@ -1,10 +1,10 @@
-# Devir Kontrol
+# LOGO 360
 
 Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol aracı. Tarayıcıda çalışır. Kayıtları karşılaştırır ve inceleme listesi üretir. Devir fişi oluşturmaz, ERP verisini değiştirmez.
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden Devir-Kontrol-v1.0.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.0.1.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -52,9 +52,14 @@ Python 3.10+, Microsoft SQL Server ODBC sürücüsü, Windows kimlik doğrulamas
     python devir.py --belge alis
     python devir.py --belge satis
 
+    python devir.py --belge satis --acik --sayfa 1
+    python devir.py --belge fatura --alan no --ara 0001
+
+Büyük listelerde **--sayfa 1** ilk 60 fişi getirir. Sonraki sayfa için sayıyı artırın. Sayfa seçilmişse HTML ve Excel yalnız seçilen sayfayı içerir. Tam liste için bu seçeneği kaldırın. **--acik** taleplerde ve siparişlerde yalnız açık miktarı olan fişleri getirir. **--ara** ile fiş numarası veya referans arayın. Cari için **--alan customer**, malzeme için **--alan item** ekleyin. Bu süzme SQL üzerinde yapılır.
+
 Parametresiz komut iki farklı firma/dönem çiftini sorar. Kapanış miktarlarını açılış fişleriyle karşılaştırır. SQL karşılaştırmasında kodlar her çalıştırmada ortak DEMO takma adlarına çevrilir. Belge komutunda tablodaki yedi türden birini, bir dönem ve iki tarih seçin. İki tarih dahildir. En çok 366 gün ve 50.000 sorgu satırı alınır. Büyük sonuçlarda aralığı daraltın.
 
-Raporu kullanıcı klasörünüzdeki **DevirKontrolRapor** dizininden açın. Aynı türün önceki raporu yenisiyle değiştirilir. Komuta **--izle** eklenirse süreç açık kaldığı sürece her 30 dakikada yeniden okur. Raporu görmek için tarayıcıyı yenileyin. Ctrl+C ile durdurun. Hata halinde önceki rapor kalabileceğinden dosya zamanını kontrol edin.
+Raporu kullanıcı klasörünüzdeki **LOGO360Rapor** dizininden açın. Aynı türün önceki raporu yenisiyle değiştirilir. Komuta **--izle** eklenirse süreç açık kaldığı sürece her 30 dakikada yeniden okur. Raporu görmek için tarayıcıyı yenileyin. Ctrl+C ile durdurun. Hata halinde önceki rapor kalabileceğinden dosya zamanını kontrol edin.
 
 **Gizlilik** — Belge raporları gerçek fiş, cari ve malzeme kodlarını, miktarları ve tutarları içerir. Karşılaştırma raporu da miktarları korur. Ürettiğiniz HTML, Excel, plan ve veri dosyalarını herkese açık depolara yüklemeyin. Paylaşmadan önce içerikleri kontrol edin.
 

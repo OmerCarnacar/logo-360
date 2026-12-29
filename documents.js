@@ -9,16 +9,16 @@
  '<div class="flex" style="margin:12px 0">'+(live?'<label>Firma / dönem<select id="dp"><option value="">Seçin</option></select></label>':'')+
  '<label>Belge türü<select id="dk"></select></label><label>Başlangıç<input id="da" type="date"></label><label>Bitiş<input id="db" type="date"></label>'+
  (live?'<button id="dr" class="primary">Listele</button>':'')+'</div>'+
- '<div class="flex"><input id="dq" type="search" placeholder="Fiş, cari veya malzeme ara"><select id="ds" aria-label="Belge durumu"></select><button id="dc">Listeyi temizle</button></div>'+
+ '<div class="flex">'+(live?'<select id="dfld" aria-label="Arama alanı"><option value="no">Fiş no / referans</option><option value="customer">Cari kodu</option><option value="item">Malzeme / hizmet</option></select>':'')+'<input id="dq" maxlength="120" type="search" placeholder="'+(live?'Ara ve Enter’a bas':'Fiş, cari veya malzeme ara')+'"><select id="ds" aria-label="Belge durumu"></select><button id="dc">Listeyi temizle</button></div>'+
  '<aside id="dm" role="status"></aside><div id="dt" class="scroll"></div><div class="flex"><button id="dprev">Önceki</button><span id="dn"></span><button id="dnext">Sonraki</button></div>'+
  '<dialog style="width:94%;border:none;border-radius:12px;color:inherit"><div class="flex"><h2></h2><button id="done">Bu fişi Excel’e aktar</button><button id="closeDoc">Kapat</button></div><div class="scroll"></div></dialog>';
  const el=id=>root.querySelector('#'+id),dialog=root.querySelector('dialog');
  let data=[],view=[],page=0,version=0;
  if(!live)el('dk').add(new Option('Tüm belgeler',''));
  for(const [id,title] of kinds)el('dk').add(new Option(title,id));
- function header(d){return [kinds.get(d.kind),String(d.ref),d.no,d.date,d.typ,d.customer,d.status,d.amount,d.links.join(', '),d.lines.length]}
+ function header(d){return [kinds.get(d.kind),String(d.ref),d.no,d.date,d.typ,d.customer,d.status,d.amount,d.links.join(', '),d.lines?.length??d.lineCount]}
  function download(docs){
-  excelFile('Belgeler',[['Belgeler',head,docs.map(header)],['Fiş satırları',[...head.slice(0,6),'Sıra',...detail],docs.flatMap(d=>d.lines.map((line,i)=>[...header(d).slice(0,6),i+1,...line]))]])
+  excelFile('LOGO-360-Belgeler',[['Belgeler',head,docs.map(header)],['Fiş satırları',[...head.slice(0,6),'Sıra',...detail],docs.flatMap(d=>d.lines.map((line,i)=>[...header(d).slice(0,6),i+1,...line]))]])
  }
  function table(parent,labels){
   const t=document.createElement('table');parent.replaceChildren(t);parent.scrollTop=0;
@@ -32,10 +32,11 @@
   const add=table(dialog.querySelector('.scroll'),detail);
   d.lines.forEach(add);el('done').onclick=()=>download([d]);dialog.showModal()
  }
+ let openDoc=d=>show(d);
  function draw(){
   const add=table(el('dt'),['Ayrıntı',...head]);
   for(const d of view.slice(page,page+60)){
-   const btn=document.createElement('button');btn.textContent='Satırlar';btn.onclick=()=>show(d);
+   const btn=document.createElement('button');btn.textContent='Satırlar';btn.onclick=()=>openDoc(d,btn);
    add(['',...header(d)]).cells[0].append(btn)
   }
   el('dn').textContent=(view.length?page+1:0)+'–'+Math.min(page+60,view.length)+' / '+view.length+' fiş';
@@ -63,16 +64,72 @@
  el('dk').onchange=el('da').onchange=el('db').onchange=live?clear:filter;
  document.addEventListener('planchange',clear);clear();
  if(live){
-  const get=async path=>{const r=await fetch('/api/carry-docs'+path);const v=await r.json();if(!r.ok)throw Error(v.detail||'Okuma başarısız.');return v};
-  get('').then(rows=>rows.forEach(r=>el('dp').add(new Option(r.firm+' / '+r.period+' · '+r.name,r.firm+'/'+r.period)))).catch(()=>el('dm').textContent='Dönemler okunamadı. Oturumu kontrol edin.');
-  el('dp').onchange=clear;
-  el('dr').onclick=async()=>{
-   const p=el('dp').value,a=el('da').value,b=el('db').value;
-   if(!p||!a||!b||a>b)return set([],'Firma, dönem ve geçerli tarihler seçin.');
-   set([],'Okunuyor…');const current=version;
-   try{const rows=await get('/'+p+'/'+el('dk').value+'?first='+a+'&last='+b);if(current===version)set(rows)}
-   catch(e){if(current===version)set([],e.message)}
+  let active=null,abort=null;
+  function reset(){
+   abort?.abort();active=null;clear();
+   const k=el('dk').value;
+   const states=['talep','alis','satis'].includes(k)?['Açık','Açık miktar yok']:k==='irsaliye'?['Faturalanmamış','Faturalı','Bağlantıyı inceleyin']:[];
+   for(const state of states)el('ds').add(new Option(state,state));
+   el('ds').hidden=!states.length;el('dfld').value='no';el('dfld').options[1].disabled=k==='talep'
   }
+  const get=async (path,signal)=>{const r=await fetch('/api/carry-docs'+path,{signal});const v=await r.json();if(!r.ok)throw Error(v.detail||'Okuma başarısız.');return v};
+  get('').then(rows=>rows.forEach(r=>el('dp').add(new Option(r.firm+' / '+r.period+' · '+r.name,r.firm+'/'+r.period)))).catch(()=>el('dm').textContent='Dönemler okunamadı. Oturumu kontrol edin.');
+  el('dp').onchange=el('dk').onchange=el('da').onchange=el('db').onchange=el('dc').onclick=reset;
+  reset();
+  function query(){
+   const p=el('dp').value,a=el('da').value,b=el('db').value;
+   if(!p||!a||!b||a>b)return null;
+   return '/'+p+'/'+el('dk').value+'?'+new URLSearchParams({first:a,last:b,search:el('dq').value.trim(),field:el('dfld').value,status:el('ds').value})
+  }
+  function invalidate(){
+   abort?.abort();version++;active=null;view=[];page=0;draw();dialog.close();
+   el('dm').textContent='Aramak için Enter’a basın veya Listele’yi seçin.'
+  }
+  openDoc=async(d,btn)=>{
+   if(d.lines)return show(d);
+   const current=version;
+   btn.disabled=true;btn.textContent='Okunuyor…';
+   try{
+    const rows=await get(query()+'&page=0&record='+d.ref);
+    if(current!==version)return;
+    if(!rows.length)throw Error('Fiş değişmiş olabilir. Listeyi yenileyin.');
+    show(rows[0])
+   }catch(e){if(current===version)el('dm').textContent=e.message}
+   finally{btn.disabled=false;btn.textContent='Satırlar'}
+  };
+  async function request(n){
+   const path=query(),previous=active;
+   if(!path){invalidate();el('dm').textContent='Firma, dönem ve geçerli tarihler seçin.';return}
+   abort?.abort();abort=new AbortController();
+   const current=++version;
+   el('dm').textContent=n?'Fişler okunuyor…':'Filtrelenen tüm fişler Excel için hazırlanıyor…';
+   el('dx').disabled=el('dprev').disabled=el('dnext').disabled=true;
+   try{
+    const result=await get(path+'&page='+n,abort.signal);
+    if(current!==version)return;
+    if(!n){download(result);el('dm').textContent=result.length+' fiş Excel’e aktarıldı.';return}
+    if(n>1&&!result.total)return request(1);
+    active=result;view=result.rows;page=0;draw();
+    const start=(n-1)*60;
+    el('dn').textContent=(result.total?start+1:0)+'–'+(start+view.length)+' / '+result.total+' fiş';
+    el('dm').textContent=result.total+' fiş bulundu. Excel tüm filtrelenmiş fişleri ve kalemlerini içerir.'
+   }catch(e){
+    if(current!==version)return;
+    if(!previous){view=[];draw()}
+    el('dm').textContent=e.message+(previous?' Önceki liste korunuyor.':'')
+   }finally{
+    if(current===version){
+     el('dx').disabled=!view.length;
+     el('dprev').disabled=!active||active.page<=1;
+     el('dnext').disabled=!active||active.page*60>=active.total
+    }
+   }
+  }
+  el('dr').onclick=el('ds').onchange=()=>{invalidate();request(1)};
+  el('dq').oninput=el('dfld').onchange=invalidate;
+  el('dq').onkeydown=e=>{if(e.key==='Enter')request(1)};
+  el('dprev').onclick=()=>request(active.page-1);el('dnext').onclick=()=>request(active.page+1);
+  el('dx').onclick=()=>active.total===view.length&&view.every(d=>d.lines)?download(view):request(0)
  }else{
   if(embeddedDocs!==null)set(embeddedDocs);
   el('df').onchange=async()=>{

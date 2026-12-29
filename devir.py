@@ -59,7 +59,7 @@ def read(cn, firm, period, opening):
 
     field = ("CASE WHEN t.IOCODE IN (3,4) THEN -t.MAINAMOUNT ELSE t.MAINAMOUNT END"
              if opening else "t.REMAMOUNT")
-    flt = "t.FICHETYPE=14" if opening else "t.IOCODE IN (1,2)"
+    flt = "t.FICHETYPE=14" if opening else "t.IOCODE IN (1,2) AND t.REMAMOUNT<>0"
     sql = f"""SELECT i.CODE,t.INVENNO,s.CODE,u.CODE,SUM({field})
         FROM {p}_SLTRANS t JOIN {items} i ON i.LOGICALREF=t.ITEMREF {unit}
         LEFT JOIN {p}_SERILOTN s ON s.LOGICALREF=t.SLREF
@@ -118,7 +118,7 @@ def report(batches=None, docs=None):
     return source.replace(f"const {key}=null;", f"const {key}="+payload+";",1)
 
 
-def read_docs(cn, firm, period, kind, first, last):
+def read_docs(cn, firm, period, kind, first, last, page=0, search="", field="no", status=""):
     from documents import documents
 
     def fetch(sql, params):
@@ -130,7 +130,7 @@ def read_docs(cn, firm, period, kind, first, last):
         finally:
             cur.close()
 
-    return documents(fetch, firm, period, kind, first, last)
+    return documents(fetch, firm, period, kind, first, last, page, search, status, field)
 
 
 def main():
@@ -139,7 +139,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--izle",action="store_true",help="Her 30 dakikada yeniden oku")
     parser.add_argument("--belge", choices=["talep","alis","satis","acik","irsaliye","fatura","fis"])
+    parser.add_argument("--sayfa",type=int,default=0,help="Yalnız belirli bir sayfa (1 ve üzeri, 60 fiş)")
+    parser.add_argument("--ara",default="",help="Fiş no, cari veya malzeme kodu")
+    parser.add_argument("--alan",choices=["no","customer","item"],default="no")
+    parser.add_argument("--acik",action="store_true",help="Yalnız açık talepler ve siparişler")
     args = parser.parse_args()
+    if not args.belge and (args.sayfa or args.ara or args.acik):
+        parser.error("Önce --belge ile tür seçin.")
+    if args.acik and args.belge not in ("talep","alis","satis"):
+        parser.error("--acik yalnız talep, alis ve satis ile kullanılır.")
     dsn = input("Windows kimlik doğrulamalı, salt okunur ODBC DSN adı: ").strip()
     if not dsn or any(c in dsn for c in ";{}\r\n"):
         raise ValueError("DSN adını kontrol edin.")
@@ -152,10 +160,13 @@ def main():
             for side in ("A","B")]
     if not args.belge and keys[0]==keys[1]:
         raise ValueError("İki farklı dönem seçin.")
-    directory = Path.home()/"DevirKontrolRapor"
+    directory = Path.home()/"LOGO360Rapor"
     directory.mkdir(exist_ok=True)
-    out = directory/(f"DEMO-{args.belge}.html" if args.belge else "DEMO-yerel.html")
+    suffix = f"-s{args.sayfa}" if args.sayfa else ""
+    out = directory/(f"DEMO-{args.belge}{suffix}.html" if args.belge else "DEMO-yerel.html")
     while True:
+        print("LOGO 360 · Okunuyor…", flush=True)
+        started = time.perf_counter()
         cn = pyodbc.connect(f"DSN={dsn};Trusted_Connection=yes;ApplicationIntent=ReadOnly;",
                             autocommit=True,readonly=True,timeout=15)
         try:
@@ -164,7 +175,17 @@ def main():
                 if not cn.execute("SELECT NR FROM L_CAPIPERIOD WHERE FIRMNR=? AND NR=?",f,p).fetchone():
                     raise ValueError("Firma ve dönem eşleşmesini doğrulayın.")
             if args.belge:
-                html = report(docs=read_docs(cn,*keys[0],args.belge,first,last))
+                result = read_docs(cn,*keys[0],args.belge,first,last,args.sayfa,args.ara.strip(),
+                                   args.alan,"Açık" if args.acik else "")
+                rows = result["rows"] if args.sayfa else result
+                html = report(docs=rows)
+                if args.sayfa:
+                    notice = (f"Yalnız {args.sayfa}. sayfa yüklendi. Bu sayfada {len(rows)} fiş var. "
+                              "Excel sadece bu sayfadaki fişleri içerir.")
+                    if rows:
+                        notice += f" Sorgudaki toplam fiş sayısı {result['total']}."
+                    print(notice)
+                    html = html.replace('<section id="docs">',f'<aside>{notice}</aside><section id="docs">',1)
             else:
                 html = report([read(cn,*k,opening=bool(j)) for j,k in enumerate(keys)])
         finally:
@@ -172,7 +193,8 @@ def main():
         tmp = out.with_suffix(".tmp")
         tmp.write_text(html,"utf-8")
         tmp.replace(out)
-        print("Rapor hazır. Kullanıcı klasöründe DevirKontrolRapor /",out.name)
+        print(f"{time.perf_counter()-started:.2f} saniyede tamamlandı.")
+        print("Rapor hazır. Kullanıcı klasöründe LOGO360Rapor /",out.name)
         if not args.izle:
             break
         print("30 dakika sonra yenilenecek. Durdurmak için Ctrl+C.")
