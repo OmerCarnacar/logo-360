@@ -75,7 +75,28 @@ const money=n=>n.toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
 const norm=v=>v.toLocaleLowerCase('tr').replaceAll('ı','i');
 const mainTable=$('.tablewrap table'),modal=$('#receipt');
 const tabs=[...document.querySelectorAll('.tabs button')];
-let selected=0,kind=0,list=[],active=null,queue=[];
+let selected=0,kind=0,list=[],active=null,queue=[],financeIndex=0;
+const finance=[
+ {name:'Cari bakiyeler',head:['Cari kodu','Dönem','Borç (TL)','Alacak (TL)','Bakiye (TL)','Yön'],
+ rows:[['DEMO-C01','DEMO A',4000,5200,-1200,'Alacak'],['DEMO-C02','DEMO A',960,960,0,'Dengede'],['DEMO-C04','DEMO A',7500,3000,4500,'Borç']],
+ note:'Bakiye, borç toplamından alacak toplamı çıkarılarak hesaplanır.'},
+ {name:'Çekler',head:['Portföy','Tür','Cari','Vade','Tutar (TL)','Durum'],
+ rows:[['DEMO-Ç01','Müşteri çeki','DEMO-C04','22 Aralık',3000,'Tahsil edildi'],['DEMO-Ç02','Kendi çekimiz','DEMO-C01','31 Aralık',1200,'Kendi çekimiz']],
+ note:'Yerel panelde çeki seçerek ilgili bordro hareketlerini görebilirsiniz.'},
+ {name:'Senetler',head:['Portföy','Tür','Cari','Vade','Tutar (TL)','Durum'],
+ rows:[['DEMO-SN1','Müşteri senedi','DEMO-C05','26 Aralık',900,'Portföyde'],['DEMO-SN2','Borç senedi','DEMO-C03','30 Aralık',2400,'Borç senedimiz']],
+ note:'Vade ve güncel durumu birlikte kontrol edin.'},
+ {name:'Hesap planı',head:['Kod','Hesap','Borç (TL)','Alacak (TL)','Bakiye (TL)','Durum'],
+ rows:[['100','Kasa',0,0,0,'Aktif'],['100.01','Merkez kasa',8000,2500,5500,'Aktif'],['100.02','Şube kasası',0,0,0,'Pasif']],
+ note:'Örnek hesaplar doğrudan kayıtları gösterir. Üst hesaplarda alt hesap tutarları toplanmaz.'},
+ {name:'Hizmet kartları',head:['Kod','Hizmet','Tür','Birim','KDV (%)','Durum'],
+ rows:[['DEMO-H01','Bakım','Alınan','Saat',20,'Aktif'],['DEMO-H02','Kurulum','Verilen','Adet',20,'Aktif'],['DEMO-H03','Nakliye','Alınan','Sefer',20,'Pasif']],
+ note:'Yerel panelde bir hizmet kartı seçerek hareketlerine ve bağlı faturalarına geçebilirsiniz.'}
+];
+finance.forEach((report,i)=>{
+ const b=document.createElement('button');b.textContent=report.name;
+ b.onclick=()=>{financeIndex=i;render(3)};$('#financeKinds').append(b)
+});
 const kinds=$('#kinds');
 types.forEach((name,i)=>{
  const btn=document.createElement('button');
@@ -110,7 +131,7 @@ function fill(table,head,rows,mode){
     b.setAttribute('aria-haspopup','dialog');cell.append(b);
    }else if(mode!=='lines'&&j===values.length-1){
     const pill=document.createElement('span');
-    pill.className=['Eşleşti','Tamamlandı','Uyumlu','Kayıtlı'].includes(v)?'good':'warn';
+    pill.className=mode==='finance'?'neutral':['Eşleşti','Tamamlandı','Uyumlu','Kayıtlı'].includes(v)?'good':'warn';
     pill.textContent=v;cell.append(pill);
    }else{
     cell.textContent=fmt(v);
@@ -124,11 +145,13 @@ function render(i){
  selected=i;
  tabs.forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
  $('#belgeler').hidden=i!==0;
+ $('#finance').hidden=i!==3;
+ [...$('#financeKinds').children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===financeIndex)));
  $('.tablewrap').scrollLeft=0;
  $('#excel').disabled=false;
  if(i){
-  const d=reports[i-1];
-  fill(mainTable,d.head,d.rows,i===1?'lot':'auth');
+  const d=i===3?finance[financeIndex]:reports[i-1];
+  fill(mainTable,d.head,d.rows,i===1?'lot':i===3?'finance':'auth');
   $('.note').textContent=d.note;return
  }
  [...kinds.children].forEach((btn,j)=>btn.setAttribute('aria-pressed',String(j===kind)));
@@ -207,7 +230,7 @@ $('#find').oninput=()=>render(0);
 tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
  if(!selected)return exportDocs(list);
- const d=reports[selected-1];
+ const d=selected===3?finance[financeIndex]:reports[selected-1];
  excelFile('LOGO-360-DEMO-'+(selected+1),[[d.name,d.head,d.rows]])
 });
 render(0);
