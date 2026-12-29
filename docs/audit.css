@@ -1,0 +1,43 @@
+.la{color:#172c4f;text-align:left;min-width:0;font:14px/1.5 "Segoe UI",sans-serif}
+.la [hidden],.la[hidden]{display:none!important}
+.la .la-top,.la .la-filter,.la .la-actions,.la .la-pages{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.la .la-top,.la .la-filter{justify-content:space-between}
+.la h3{font:700 19px/1.35 "Segoe UI",sans-serif;letter-spacing:-.3px;margin:0 0 5px;color:#152b52}
+.la .la-time,.la [data-count],.la p{font-size:13px;color:#536986}
+.la .la-warn{color:#963815}
+.la button,.la select,.la input{border:1px solid #cdd9eb;border-radius:8px;padding:9px 12px;background:#fff;cursor:pointer;font:600 13px/1.4 "Segoe UI",sans-serif;max-width:100%;color:#243f69}
+.la button:hover,.la button[aria-pressed=true]{background:#edf5ff;border-color:#366ae4;color:#144da9}
+.la button:disabled{opacity:.6}
+.la [data-save]{background:#ecfbf5;color:#096949;border-color:#b9e2ce}
+.la .la-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.la .la-metrics button{display:block;text-align:left;background:#f6f9fe;border-color:#dfe8f6}
+.la .la-metrics button:first-child{background:#fff4ef;color:#a03721;border-color:#ffd4c9}
+.la .la-metrics button:is(:hover,[aria-pressed=true]){outline:2px solid #3568dc;outline-offset:-2px}
+.la strong{display:block;font-size:26px;font-weight:700}
+.la input{flex:1;min-width:160px;cursor:text;font-weight:400}
+.la .la-scroll{overflow:auto;border-radius:10px;border:1px solid #dfe7f3;margin:12px 0;max-height:480px}
+.la table{width:100%;border-collapse:collapse;margin:0;white-space:nowrap}
+.la td,.la th{padding:10px;font-size:13px;text-align:left;color:#263d60;background:white;border:0;border-bottom:1px solid #e4ebf6}
+.la th{background:#f4f7fc;position:sticky;top:0}
+.la [data-item]{color:#1d54bf;padding:4px 6px}
+.la [data-rows] td:nth-child(2){white-space:normal;min-width:170px;max-width:310px}
+.la [data-rows] :is(td,th):nth-child(n+3):nth-child(-n+5){text-align:right}
+.la .la-pages{justify-content:flex-end}
+.la details{color:#38557f;font-size:13px;margin-top:16px}
+.la summary{cursor:pointer;font-weight:600}
+.la dialog{margin:auto;border:none;padding:22px;border-radius:16px;max-width:94vw;width:940px;max-height:88vh;overflow:auto;color:inherit;background:white}
+.la dialog::backdrop{background:#0d213991}
+.la dialog h4{margin:16px 0 6px}
+.la dialog p{margin:9px 0}
+.la dialog .la-scroll{max-height:32vh}
+@media(max-width:760px){.la .la-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.la .la-filter select{width:100%}.la dialog{padding:14px}.la .la-metrics button{padding:8px;font-size:12px}}
+@media print{.la .la-scroll{max-height:none}}
+.la[hidden],#demo .tools button[hidden],#demo .tablewrap[hidden]{display:none!important}
+.la table{display:table}
+.la tbody{display:table-row-group}
+.la thead{display:table-header-group;position:static;width:auto;height:auto;clip-path:none}
+.la tbody tr{display:table-row}
+.la td:before{display:none}
+.la details summary{font-size:14px}
+.la dialog .la-top{position:sticky;top:0;z-index:2;background:white;padding-bottom:10px}
+@media(max-width:600px){.la td,.la th{padding:9px 7px;font-size:12px}.la dialog{width:94vw}}

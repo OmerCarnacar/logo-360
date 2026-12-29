@@ -109,6 +109,11 @@ def anonymize(batches):
 
 def report(batches=None, docs=None):
     source = Path(__file__).with_name("index.html").read_text("utf-8")
+    assets = Path(__file__).parent / "docs"
+    source = source.replace('<link rel="stylesheet" href="docs/audit.css">',
+                            "<style>"+(assets/"audit.css").read_text("utf-8")+"</style>")
+    source = source.replace('<script src="docs/audit.js"></script>',
+                            "<script>"+(assets/"audit.js").read_text("utf-8")+"</script>")
     for name in ("xlsx.js", "plans.js", "documents.js"):
         script = Path(__file__).with_name(name).read_text("utf-8")
         source = source.replace(f'<script src="{name}"></script>', "<script>"+script+"</script>")

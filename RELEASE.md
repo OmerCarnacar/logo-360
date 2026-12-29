@@ -1,12 +1,16 @@
-## Firmalar ve dönemler arasında LOT takibi
+## LOGO 360 v1.7.0 · Otomatik LOT devir denetimi
 
-- **Devir LOT’ları** listesinden açılış fişini inceleyin. Önceki dönem kapanışıyla yeni açılışı ambar ve ana birim bazında karşılaştırın.
-- LOT ayrıntısındaki **Firmalar ve dönemler arasında izle** düğmesiyle diğer firma kayıtlarına geçin. İlgili dönemin üretim ve satış belgelerini açın.
-- Transfer adaylarını ve devir farklarını inceleyin. Toplu devirde eski LOT dağılımı bilinmiyorsa malzeme toplamlarını ve aday LOT’ları ayrı görün.
-- Seçili sonuçları ve varsa kapsam uyarılarını Excel’e aktarın.
+[Denetimi kurgusal verilerle deneyin](https://omercarnacar.github.io/logo-360/?liste=denetim#demo)
 
-[Örnek devir zincirini inceleyin](https://omercarnacar.github.io/logo-360/?liste=devirlot#demo)
+- Kapanışta pozitif miktarı olan LOT’ların açılışta korunup korunmadığını görün. Miktar farkı, eksik LOT izi ve belirsiz ortak kodlar ayrı listelenir.
+- Malzeme, LOT veya fiş numarasıyla arayın. Malzemeyi seçip eski LOT’ları, ambarları, açılış satırlarını ve kontrol önerilerini inceleyin.
+- Filtrelenmiş bulguları ve tarama kapsamını Excel’e aktarın.
 
-**Kurulum** için LOGO-360-v1.6.0.zip paketini ayrı bir klasöre çıkarın. README'deki bağlantı adımlarını izleyin. `python panel.py` ile salt okunur yerel paneli açın. Ek seçimde firma/dönemleri virgülle ayırın. Devir çiftini `1/1>2/1` biçiminde tanımlayabilirsiniz. Enter yalnız başlangıç dönemiyle çalışır.
+### Kullanım
 
-Aynı bağlantıda erişilen kayıtlar kullanılır. Adaylar belge kontrolü gerektirir. Hazır firma, dönem veya bağlantı ayarı bulunmaz. Demodaki veriler kurgusaldır.
+**LOGO-360-v1.7.0.zip** dosyasını yeni bir klasöre çıkarın. Alt klasörleri koruyun.
+
+- **Dosyalarla** çalışmak için `index.html` dosyasını açın. LOT satırı içeren her karşılaştırmada denetim çalışır.
+- **Yerel Logo bağlantısı** için README adımlarını izleyin ve `python panel.py` çalıştırın. Panel açıkken seçtiğiniz dönemler ilk açılışta ve her turdan 30 dakika sonra tekrar taranır. Sonuçlar bellekte tutulur. Kaynak dönemin bulunamadığı veya okunamayan kayıtları kapsam bölümünde kontrol edin.
+
+Kurulum boş gelir. Firma, dönem, aşama veya bağlantı bilgisi içermez. Logo kayıtları değiştirilmez. Bulgu, fiziksel kaybın kanıtı değildir.

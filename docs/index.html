@@ -9,9 +9,11 @@
 <meta name="theme-color" content="#f6f9ff">
 <title>LOGO 360 — Logo Tiger için dönem devri kontrolü</title>
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="site.css?v=8">
+<link rel="stylesheet" href="site.css?v=170">
 <script src="xlsx.js" defer></script>
-<script src="site.js?v=8" defer></script>
+<link rel="stylesheet" href="audit.css?v=170">
+<script src="audit.js?v=170" defer></script>
+<script src="site.js?v=170" defer></script>
 </head>
 <body id="basla">
 <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
@@ -34,10 +36,10 @@
 <div class="sky">
 <svg class="waves" aria-hidden="true" viewBox="0 0 1500 740" preserveAspectRatio="none"><defs><linearGradient id="fade"><stop stop-color="#426dff" stop-opacity=".56"/><stop offset=".41" stop-color="#90baff" stop-opacity="0"/><stop offset=".59" stop-color="#90baff" stop-opacity="0"/><stop offset="1" stop-color="#4864ff" stop-opacity=".56"/></linearGradient></defs><g id="lines"></g></svg>
 <section class="intro">
-<a class="tag" href="https://github.com/OmerCarnacar/logo-360/releases/latest"><i></i> v1.6.0 <span></span> Logo Tiger için ücretsiz araç <svg><use href="#go"/></svg></a>
+<a class="tag" href="https://github.com/OmerCarnacar/logo-360/releases/latest"><i></i> v1.7.0 <span></span> Logo Tiger için ücretsiz araç <svg><use href="#go"/></svg></a>
 <h1>Dönem devrini<br><em>güvenle tamamlayın.</em></h1>
-<p>LOT’ları firmalar ve dönemler arasında izleyin. Devir miktarlarını karşılaştırın, hammaddeden satış faturasına geçin. Sonuçları tek tıkla Excel’e aktarın.</p>
-<div class="actions"><a class="primary" href="https://github.com/OmerCarnacar/logo-360/releases/download/v1.6.0/LOGO-360-v1.6.0.zip"><svg><use href="#down"/></svg>Ücretsiz indir</a>
+<p>Devirde eksilen LOT kodlarını ve miktar farklarını otomatik tarayın. Hammaddeden satış faturasına kadar izleyin. Sonuçları tek tıkla Excel’e aktarın.</p>
+<div class="actions"><a class="primary" href="https://github.com/OmerCarnacar/logo-360/releases/download/v1.7.0/LOGO-360-v1.7.0.zip"><svg><use href="#down"/></svg>Ücretsiz indir</a>
 <a href="#demo"><svg><use href="#play"/></svg>Demoyu incele</a></div>
 <small><svg><use href="#screen"/></svg> Yerel çalışır <b>·</b> Üyelik gerekmez <b>·</b> ERP kayıtlarını değiştirmez</small>
 </section>
@@ -54,9 +56,11 @@
 <button aria-pressed="false"><svg><use href="#sheet"/></svg>Hesaplar</button>
 <button aria-pressed="false"><svg><use href="#box"/></svg>Üretim</button>
 <button aria-pressed="false"><svg><use href="#next"/></svg>LOT izi</button>
+<button aria-pressed="false">LOT denetimi</button>
 </div>
 <button id="excel"><svg><use href="#sheet"/></svg>Excel’e aktar</button>
 </div>
+<div id="demoAudit" hidden></div>
 <div id="traceDemo" hidden>
 <div id="directions" role="group" aria-label="İzleme yönü"><button>İleri · Hammaddeden müşteriye</button><button>Geri · Faturadan hammaddeye</button><button>Firma ve dönem devri</button></div>
 <div class="searchline"><label>İz ara <input type="search" id="traceSearch" placeholder="LOT, emir, fatura veya müşteri"></label><span id="traceCount" role="status"></span></div></div>
@@ -113,6 +117,7 @@
 <h2>Sık sorulanlar</h2>
 <details><summary>LOGO 360 ücretsiz mi?</summary><p>Evet. İndirip ücretsiz kullanabilir, boş dağıtım paketini değişiklik yapmadan ücretsiz paylaşabilirsiniz. LOGO 360 bağımsız bir araçtır.</p></details>
 <details><summary>Verilerim nereye gidiyor?</summary><p>Bu tanıtım sayfası yalnızca kurgusal örnekleri gösterir. İndirilen araç dosyalarınızı bilgisayarınızda işler. Planlarınız ve raporlarınız ticari veri içerebilir. Bunları herkese açık ortamlara yüklemeyin.</p></details>
+<details><summary>Otomatik LOT denetimi nasıl çalışır?</summary><p>Demo yalnızca örnek kayıtları tarar. İndirilen yerel panel açıkken seçtiğiniz dönemler 30 dakikada bir yeniden kontrol edilir. Dosya modunda her karşılaştırmada LOT farkları hesaplanır.</p></details>
 <details><summary>Hangi belgeleri inceleyebilirim?</summary><p>Talepleri, satınalma ve satış siparişlerini, faturaları, irsaliyeleri ve stok fişlerini satırlarıyla görebilirsiniz. Faturalanmamış irsaliyeleri ayrıca listeleyebilirsiniz.</p></details>
 <details><summary>Stok hareketlerinden fişe nasıl geçerim?</summary><p>Yerel panelden Ambar stok bakiyeleri listesini açın. Bir malzeme ve ambar seçin. Hareketin fiş numarasına tıklayın veya LOT bakiyelerini açarak tek bir partinin geçmişini inceleyin. Tutar yerine malzemenin ana birimindeki giriş, çıkış ve bakiye miktarları gösterilir.</p></details>
 <details><summary>Canlı fişler ve hesaplar nasıl açılır?</summary><p>Okuma yetkili Windows ODBC bağlantısı ve Python kurulumu sonrasında paket klasöründe <code>python panel.py</code> çalıştırın. Kendi firma ve döneminizi seçin. Bağlı fişleri, kasa, banka ve cari bakiyelerini, çek ve senetleri, hesap planını ve hizmet kartlarını inceleyin. İşiniz bitince Ctrl+C ile yerel sunucuyu kapatın.</p></details>

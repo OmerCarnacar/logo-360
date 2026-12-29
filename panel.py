@@ -9,6 +9,7 @@ from urllib.parse import urlsplit,parse_qs
 import webbrowser
 
 from documents import documents, detail
+from lot_audit import Audit
 
 
 def serve(fetch,firm,period,beg,finish,extra=(),pairs=()):
@@ -17,18 +18,22 @@ def serve(fetch,firm,period,beg,finish,extra=(),pairs=()):
     path="/"+secrets.token_urlsafe(28)+"/"
     home=f"""<!doctype html><html lang="tr"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>LOGO 360 · Yerel panel</title><style>{style}</style></head>
-    <body><main><header><small>LOGO 360 · v1.6.0</small><h1>Fişler ve hesaplar</h1>
+    <title>LOGO 360 · Yerel panel</title><style>{style}</style><link rel="stylesheet" href="audit.css"></head>
+    <body><main><header><small>LOGO 360 · v1.7.0</small><h1>Fişler ve hesaplar</h1>
     <p>Yerel SQL bağlantısı · Yalnız okuma</p></header>
+    <section data-local-audit></section>
     <section id="docs" data-live="1" data-api="{path}api"></section>
     <footer>Bu paneli kapatmak için komut penceresinde Ctrl+C tuşlarına basın.</footer>
-    </main><script src="xlsx.js"></script><script src="documents.js"></script></body></html>"""
+    </main><script src="xlsx.js"></script><script src="audit.js"></script><script src="documents.js"></script></body></html>"""
     assets={name:(root/name).read_bytes() for name in ("xlsx.js","documents.js")}
+    assets.update({name:(root/"docs"/name).read_bytes() for name in ("audit.js","audit.css")})
     period_info=[dict(firm=firm,period=period,name="Yerel bağlantı",beg=beg,finish=finish),*extra]
     for r in period_info:
         scope=(r["firm"],r["period"])
         r["peers"]=[k for pair in pairs if scope in pair for k in pair if k!=scope]
     allowed={f'{r["firm"]}/{r["period"]}':(r["firm"],r["period"]) for r in period_info}
+
+    audit=Audit(fetch,period_info)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):
@@ -43,7 +48,7 @@ def serve(fetch,firm,period,beg,finish,extra=(),pairs=()):
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Content-Security-Policy",
-                "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(data)
 
@@ -54,6 +59,10 @@ def serve(fetch,firm,period,beg,finish,extra=(),pairs=()):
             key=url.path[len(path):]
             if not key:
                 return self.send(home.encode(),content="text/html; charset=utf-8")
+            if key=="audit":
+                return self.send(audit.read(parse_qs(url.query).get("stamp",[""])[0]))
+            if key=="audit.css":
+                return self.send(assets[key],content="text/css; charset=utf-8")
             if key in assets:
                 return self.send(assets[key],content="text/javascript; charset=utf-8")
             if key=="api":
@@ -100,7 +109,11 @@ def serve(fetch,firm,period,beg,finish,extra=(),pairs=()):
         print("LOGO 360 · Yerel adresi paylaşmayın. Durdurmak için Ctrl+C.",flush=True)
         print(url,flush=True)
         webbrowser.open(url)
-        server.serve_forever()
+        audit.start()
+        try:
+            server.serve_forever()
+        finally:
+            audit.stop.set()
 
 
 def main():

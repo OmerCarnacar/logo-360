@@ -16,3 +16,6 @@
 !/docs/mark.svg
 !/docs/.nojekyll
 !/panel.py
+!/lot_audit.py
+!/docs/audit.js
+!/docs/audit.css

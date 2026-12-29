@@ -26,17 +26,18 @@ td:last-child{min-width:230px;white-space:normal}th{background:#143951;color:whi
 #docInfo,#docCaption{color:#4b637b;font-size:14px}#docInfo{font-weight:600}
 #docs input[type=search]{min-width:215px}
 @media(max-width:600px){#docs dialog{padding:10px!important}#docs td,#docs th{padding:8px;font-size:13px}}
-</style></head>
+</style><link rel="stylesheet" href="docs/audit.css"></head>
 <body><main>
-<header class="flex"><div><small>LOGO 360 &nbsp; · &nbsp; v1.6.0</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
+<header class="flex"><div><small>LOGO 360 &nbsp; · &nbsp; v1.7.0</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
 <section><div class="flex"><h2>Firma, dönem ve aşamalar</h2><select id="pick" aria-label="Plan"><option value="">Yeni tanım</option></select><button id="save">Planları kaydet</button><label>Plan ekle<input id="restore" type="file" accept=".json"></label></div>
 <p>Başlarken kendi tanımınızı ekleyin. Plan değişince ekrandaki raporlar temizlenir. Kapatmadan önce planlarınızı dosyaya kaydedin.</p>
 <div class="flex"><label>Firma<input id="company" placeholder="DEMO" maxlength="120"></label><label>Kapanış dönemi<input id="closing" placeholder="DEMO A" maxlength="120"></label><label>Açılış dönemi<input id="opening" placeholder="DEMO B" maxlength="120"></label>
 <button id="create" class="primary">Tanım ekle</button><button id="edit">Güncelle</button><button id="remove">Sil</button></div>
 <hr style="border:1px solid #eef3f6;margin:16px 0"><div class="flex"><input id="newStep" maxlength="120" placeholder="Aşama adı"><button id="stepAdd">Aşama ekle</button><span id="progress"></span></div><div id="steps"></div></section>
 <details style="margin:0 0 16px"><summary>Logo bağlantısıyla fişleri ve hesapları inceleyin</summary>
-<aside>Firmalar ve dönemler arasında LOT ve devir takibi, LOT bazlı üretim emirleri, giriş, sarf ve fire fişleri, ambar ve LOT bazlı stok bakiyeleri, malzeme hareketleri, bağlı belge geçişleri, kasa, banka ve cari bakiyeleri, çek ve senetler, hesap planı ve hizmet kartları için yerel SQL ekranını kullanın. Windows üzerinde okuma yetkili bir ODBC bağlantısı kurduktan sonra paket klasöründe <code>python panel.py</code> çalıştırın. Kurulum adımları README.md dosyasındadır.</aside></details>
+<aside>Otomatik LOT devir denetimi, firmalar ve dönemler arasında LOT ve devir takibi, LOT bazlı üretim emirleri, giriş, sarf ve fire fişleri, ambar ve LOT bazlı stok bakiyeleri, malzeme hareketleri, bağlı belge geçişleri, kasa, banka ve cari bakiyeleri, çek ve senetler, hesap planı ve hizmet kartları için yerel SQL ekranını kullanın. Windows üzerinde okuma yetkili bir ODBC bağlantısı kurduktan sonra paket klasöründe <code>python panel.py</code> çalıştırın. Kurulum adımları README.md dosyasındadır.</aside></details>
 <section id="docs"></section>
+<section id="fileAudit" hidden></section>
 <div class="cards"><article>Kontrol bekleyen<strong id="problems"></strong></article><article>Stok ve lot farkı<strong id="stock"></strong></article><article>Yetki incelemesi<strong id="rights"></strong></article><article>Eşleşen<strong id="ok"></strong></article></div>
 <section>
 <div class="flex"><h2 id="source">Karşılaştırma</h2><button id="reset">Karşılaştırmayı temizle</button></div>
@@ -50,7 +51,7 @@ td:last-child{min-width:230px;white-space:normal}th{background:#143951;color:whi
 <div class="scroll"><table><thead><tr><th>Tür</th><th>Kod</th><th>Ambar</th><th>LOT</th><th>Birim</th><th>Kapanış</th><th>Açılış</th><th>Fark</th><th>Sonuç</th><th>Kontrol adımı</th></tr></thead><tbody id="list"></tbody></table></div>
 <div class="flex"><span id="count"></span><div><button id="prev">Önceki</button> <button id="next">Sonraki</button></div></div></section>
 <footer>Bağımsız, ücretsiz kontrol aracı · Fark = açılış − kapanış. Fark veya tek yönlü izin tek başına hata kanıtı değildir. Bu araç Logo kayıtlarını değiştirmez.</footer>
-</main><script>
+</main><script src="docs/audit.js"></script><script>
 'use strict';
 const embedded=null;
 const embeddedDocs=null;
@@ -95,8 +96,13 @@ function compare(a,b){
   return [...v,delta,issues.join(' · ')||'Eşleşti',todo]
  })
 }
+const updateAudit=LotAudit.mount($('fileAudit'),'files');
 function load(a,b,label){
- const result=compare(a,b);all=result;const risk=all.filter(v=>v[8]!=='Eşleşti');$('source').textContent=label;
+ const result=compare(a,b);all=result;
+ const hasLots=a.some(v=>v[0]==='LOT')||b.some(v=>v[0]==='LOT');
+ $('fileAudit').hidden=!hasLots;
+ updateAudit(hasLots?[LotAudit.compare(a,b,'Kapanış','Açılış')]:[],new Date().toISOString());
+ const risk=all.filter(v=>v[8]!=='Eşleşti');$('source').textContent=label;
  $('problems').textContent=risk.length;$('ok').textContent=all.length-risk.length;
  $('stock').textContent=risk.filter(v=>['STOK','LOT'].includes(v[0])).length;$('rights').textContent=risk.filter(v=>auth(v[0])).length;
  $('cat').replaceChildren(new Option('Tüm türler',''),...[...new Set(all.map(v=>v[0]))].map(t=>new Option(t,t)));

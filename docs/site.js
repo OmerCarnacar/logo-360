@@ -207,6 +207,8 @@ function fill(table,head,rows,mode){
 }
 function render(i){
  selected=i;
+ $('#demoAudit').hidden=i!==6;
+ $('.tablewrap').hidden=$('.note').hidden=$('#excel').hidden=i===6;
  tabs.forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
  $('#belgeler').hidden=i!==0;
  $('#finance').hidden=i!==3;
@@ -216,6 +218,7 @@ function render(i){
  [...$('#financeKinds').children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===financeIndex)));
  $('.tablewrap').scrollLeft=0;
  $('#excel').disabled=false;
+ if(i===6)return;
  if(i===5)return renderTrace();
  if(i===4)return renderProduction();
  if(i===1&&showStock())return;
@@ -640,6 +643,22 @@ function carryDialog(x){
 $('#statement').addEventListener('close',()=>{
  $('#statement').classList.remove('carry-mode');$('#toExcel').textContent='Fişi Excel’e aktar'
 });
+// Tamamen kurgusal fişler. Demo hiçbir SQL veya panel adresine bağlanmaz.
+const showAudit=LotAudit.mount($('#demoAudit'),'demo');
+function scanDemo(){
+ const lot=(code,lot,qty,doc,wh='01')=>['LOT',code,wh,lot,'kg',qty,doc];
+ const before=[lot('M-63','LOT-D63',25),lot('M-63','LOT-D64',35),
+  lot('M-41','LOT-D41',80),lot('M-72','LOT-K72',55),lot('M-85','SAYIM',32)];
+ const after=[lot('M-63','DEVİR',60,'DV-63'),lot('M-41','LOT-D41',80,'DV-41'),
+  lot('M-72','DEVİR',45,'DV-72'),lot('M-85','DEVİR',30,'DV-85')];
+ const other=[lot('M-52','LOT-D52',50,null,'02'),lot('M-91','LOT-K91',75,null,'02')];
+ const carried=[lot('M-52','LOT-D52',46,'DV-52','02'),lot('M-91','SAYIM',80,'DV-91','02')];
+ showAudit([LotAudit.compare(before,after,'DEMO A / 01','DEMO A / 02'),
+            LotAudit.compare(other,carried,'DEMO A / 01','DEMO B / 01')],new Date().toISOString());
+}
+$('#demoAudit [data-run]').onclick=scanDemo;
+scanDemo();
+setInterval(scanDemo,30*60*1000);
 const requestedList=new URLSearchParams(location.search).get('liste');
 carryMode=requestedList==='devirlot';
-render(carryMode||requestedList==='iz'?5:requestedList==='uretim'?4:requestedList==='stok'?1:0);
+render(requestedList==='denetim'?6:carryMode||requestedList==='iz'?5:requestedList==='uretim'?4:requestedList==='stok'?1:0);

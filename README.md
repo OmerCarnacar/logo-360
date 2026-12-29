@@ -6,7 +6,7 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.6.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.7.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -28,6 +28,16 @@ DSN, başlangıç firması ve dönem numarasını girin. Ek firma ve dönemleri 
 5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
 6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
 7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Kasa, banka, cari, muhasebe ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+### Otomatik LOT devir denetimi
+
+[DEMO verileriyle taramayı açın](https://omercarnacar.github.io/logo-360/?liste=denetim#demo)
+
+- **Yerel panel** seçtiğiniz dönemleri açılışta ve her taramanın bitiminden 30 dakika sonra denetler. Sonuçlar bellekte tutulur. Panel kapandığında tarama durur. Tek dönem seçtiğinizde önceki dönemi içermediği için karşılaştırma yapılamaz.
+- **Dönem eşlemesi** için önce açıkça belirttiğiniz çifte, sonra aynı firmaya, ardından erişilebiliyorsa Logo kaynak firmasına bakılır. Önceki dönem yeni dönemden bir gün önce bitmelidir. Birden fazla olası kaynak varsa dönem belirsiz gösterilir. Devir fişi olmayan dönemler ve sorgu hataları kapsam tablosunda ayrıca gösterilir.
+- **Malzeme eşlemesi** tekil kart kimliği veya koduyla yapılır. Aynı ana birimdeki stok kapanışı, tüm ambarların devir girişleriyle karşılaştırılır. Bölünmüş LOT satırlarında fiş miktarı bir kez sayılır. Aynı LOT’un miktarı değiştiğinde, stok toplamı eşit olsa bile inceleme gerekir.
+- **Dosya modunda** LOT satırı içeren dosyaları karşılaştırdığınızda malzeme kodu ve birime göre denetim yapılır. STOK satırı yoksa miktar LOT toplamından hesaplanır. Dosyadaki etiketleri koruyun. Kimlikleri gizlenmiş raporlarda ortak kodlar tanınamayabilir. Dosya modu arka planda SQL bağlantısı kurmaz.
+- **İnceleme** için bulgu sayısını veya türünü seçin. Malzeme, LOT ya da fiş numarasıyla arayıp malzeme kodunu açın. Excel çıktısında seçimle eşleşen tüm satırlar ve tarama kapsamı bulunur. Bir malzeme birden fazla kurala girebilir. Kontrol sonucunu sayım tutanakları ve fişlerle doğrulayın. Yerel raporlarınızı paylaşmadan önce içeriklerini gözden geçirin.
 
 ### Firma ve dönemler arasında devir takibi
 
