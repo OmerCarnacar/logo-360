@@ -6,7 +6,7 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.1.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.2.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -27,7 +27,18 @@ DSN, firma ve dönem numarasını girin. Tarayıcı otomatik açılır. Gerekirs
 4. Cari ve hesap planı bakiyesi dönem başından bitiş günü sonuna kadar borç eksi alacaktır. Açılış kayıtları dahildir. Seçilen iki tarih ayrıntıdaki hareketleri sınırlar. Her hesap yalnız kendisine doğrudan kaydedilmiş tutarları gösterir. Üst hesaplarda alt hesap toplamı hesaplanmaz. Hareketsiz ve pasif kartlar listelenir.
 5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
 6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
-7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Cari, hesap ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Kasa, banka, cari, muhasebe ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+### Kasa ve banka ekstreleri
+
+**Kasa bakiyeleri** veya **Banka bakiyeleri** listesini seçin. Tarih aralığını girin ve **Listele** düğmesine basın. Önceki bakiye, seçili dönemde başlangıç gününden önceki hareketleri kapsar. Borç ve alacak sütunları seçilen günleri içerir. Son bakiye önceki bakiyeye borç eklenip alacak çıkarılarak hesaplanır. İptal edilmiş satırlar dahil edilmez. Hesap döviz kodu bilgi amaçlıdır. Tutarlar yerel para birimindedir ve TL varsayılır.
+
+**Hareketler** düğmesine basın. Ekstrede her hareketten sonraki bakiye görünür. Aynı günün satırları Logo kayıt referansına göre sıralanır. Fiş numarasına tıklayarak ayrıntıları inceleyin. Cari ve muhasebe hareketleri de aynı şekilde açılabilir.
+
+- Çok satırlı bir banka fişinde seçili hareket vurgulanır. Fiş toplamı diğer hesapların satırlarını da kapsayabilir.
+- Kasa ve banka arasında doğrulanmış bağlantı varsa bağlı fişe geçebilirsiniz. Kaynak fiş numarası yoksa hareket referansı gösterilir. Ayrı bir fiş başlığı bulunmayan kayıtlar tek satır açılır.
+- **Önceki** ve **Sonraki** aynı sayfadaki hareketler arasında geçiş yapar. **Kaynağa dön** ekstre sayfasına geri döner.
+- Liste, ekstre sayfası veya seçili fiş için Excel çıktısı alabilirsiniz. Fiş çıktısında özet ve satırlar ayrı sayfalardadır.
 
 **index.html** dosyasını doğrudan açmak, sunucusuz dosya modunu başlatır. Bu mod ve tek seferlik HTML raporları canlı SQL sorgusu çalıştırmaz. Demo verileri yalnız tanıtım sayfasındadır.
 

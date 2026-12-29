@@ -76,7 +76,68 @@ const norm=v=>v.toLocaleLowerCase('tr').replaceAll('ı','i');
 const mainTable=$('.tablewrap table'),modal=$('#receipt');
 const tabs=[...document.querySelectorAll('.tabs button')];
 let selected=0,kind=0,list=[],active=null,queue=[],financeIndex=0;
+const demoAccounts=[
+ ['DEMO-K01','Merkez kasa',12000],['DEMO-K02','Şube kasası',3600],
+ ['DEMO-B01','Vadesiz hesap',28000],['DEMO-B02','Tahsilat hesabı',9500]
+];
+const demoEntries=[
+ ['DEMO-KF01','21 Aralık','Tahsilat',[[0,3200,'DEMO-C04']]],
+ ['DEMO-KF02','22 Aralık','Ödeme',[[1,-640,'DEMO-C02']]],
+ ['DEMO-BF01','23 Aralık','Gelen havale',[[2,7500,'DEMO-C04']]],
+ ['DEMO-BF02','24 Aralık','Tahsilat',[[3,4800,'DEMO-C05']]],
+ ['DEMO-KF03','25 Aralık','Bankaya yatırılan',[[0,-5000,'DEMO-B01'],[2,5000,'DEMO-K01']]],
+ ['DEMO-KF04','26 Aralık','Kasalar arası aktarım',[[0,-1200,'DEMO-K02'],[1,1200,'DEMO-K01']]],
+ ['DEMO-BF03','27 Aralık','Virman',[[2,-3000,'DEMO-B02'],[3,3000,'DEMO-B01']]],
+ ['DEMO-KF05','28 Aralık','Ödeme',[[1,-250,'DEMO-C03']]],
+ ['DEMO-BF04','29 Aralık','Gönderilen havale',[[3,-850,'DEMO-C02']]]
+];
+const statementHeaders=['Fiş no','Tarih','İşlem','Borç (TL)','Alacak (TL)','Bakiye (TL)'];
+const entryHeaders=['Hesap','Karşı hesap','Borç (TL)','Alacak (TL)'];
+function moneyReport(name,start){
+ const accounts=demoAccounts.slice(start,start+2).map(([code,title,opening],i)=>{
+  let balance=opening,debit=0,credit=0;
+  const entries=[];
+  for(const [no,day,type,parts] of demoEntries){
+   const hit=parts.find(row=>row[0]===start+i);
+   if(!hit)continue;
+   const delta=hit[1],dr=Math.max(delta,0),cr=Math.max(-delta,0);
+   debit+=dr;credit+=cr;balance+=delta;
+   const lines=parts.map(([j,sum,other])=>[demoAccounts[j][0],other,Math.max(sum,0),Math.max(-sum,0)]);
+   entries.push({row:[no,day,type,dr,cr,balance],lines})
+  }
+  return {row:[code,title,opening,debit,credit,balance],entries}
+ });
+ return {name,accounts,head:['Hesap kodu','Açıklama','Önceki (TL)','Borç (TL)','Alacak (TL)','Bakiye (TL)'],
+  rows:accounts.map(a=>a.row),note:'Hesabı seçin. Ekstrede bir fişe tıklayarak tüm satırlarını inceleyin.'}
+}
+function statement(account){
+ const dialog=$('#statement'),entries=account.entries;
+ $('#accountName').textContent=account.row[0]+' · '+account.row[1];
+ $('#summary').textContent='Önceki bakiye '+money(account.row[2])+' · Son bakiye '+money(account.row[5]);
+ fill($('#activity'),statementHeaders,entries.map(e=>e.row),'lines');
+ const rows=[...$('#activity tbody').rows];
+ function choose(i){
+  const {row,lines}=entries[i];
+  rows.forEach((tr,j)=>tr.querySelector('button').setAttribute('aria-pressed',String(i===j)));
+  $('#receiptName').textContent=row[0]+' · '+row[2]+' · '+row[1];
+  fill($('#entries'),entryHeaders,lines,'lines');
+  $('#explanation').textContent='Hareket sonrası hesap bakiyesi '+money(row[5]);
+  $('#place').textContent=(i+1)+' / '+entries.length;
+  $('#earlier').disabled=!i;$('#later').disabled=i===entries.length-1;
+  $('#earlier').onclick=()=>choose(i-1);$('#later').onclick=()=>choose(i+1);
+  $('#toExcel').onclick=()=>excelFile(row[0],[['Hareket',['Hesap',...statementHeaders],[[account.row[0],...row]]],['Fiş satırları',entryHeaders,lines]])
+ }
+ rows.forEach((tr,i)=>linkRow(tr,()=>choose(i)));
+ choose(0);dialog.showModal();dialog.scrollTop=0
+}
+function linkRow(tr,fn){
+ const cell=tr.cells[0],b=document.createElement('button');
+ b.textContent=cell.textContent;cell.replaceChildren(b);
+ tr.classList.add('docrow');tr.onclick=fn
+}
+$('#exitStatement').onclick=()=>$('#statement').close();
 const finance=[
+ moneyReport('Kasa bakiyeleri',0),moneyReport('Banka bakiyeleri',2),
  {name:'Cari bakiyeler',head:['Cari kodu','Dönem','Borç (TL)','Alacak (TL)','Bakiye (TL)','Yön'],
  rows:[['DEMO-C01','DEMO A',4000,5200,-1200,'Alacak'],['DEMO-C02','DEMO A',960,960,0,'Dengede'],['DEMO-C04','DEMO A',7500,3000,4500,'Borç']],
  note:'Bakiye, borç toplamından alacak toplamı çıkarılarak hesaplanır.'},
@@ -152,6 +213,7 @@ function render(i){
  if(i){
   const d=i===3?finance[financeIndex]:reports[i-1];
   fill(mainTable,d.head,d.rows,i===1?'lot':i===3?'finance':'auth');
+  if(d.accounts)[...mainTable.tBodies[0].rows].forEach((tr,j)=>linkRow(tr,()=>statement(d.accounts[j])));
   $('.note').textContent=d.note;return
  }
  [...kinds.children].forEach((btn,j)=>btn.setAttribute('aria-pressed',String(j===kind)));
@@ -231,6 +293,8 @@ tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
  if(!selected)return exportDocs(list);
  const d=selected===3?finance[financeIndex]:reports[selected-1];
- excelFile('LOGO-360-DEMO-'+(selected+1),[[d.name,d.head,d.rows]])
+ const sheets=[[d.name,d.head,d.rows]];
+ if(d.accounts)sheets.push(['Hareketler',['Hesap',...statementHeaders],d.accounts.flatMap(a=>a.entries.map(e=>[a.row[0],...e.row]))]);
+ excelFile('LOGO-360-DEMO-'+d.name,sheets)
 });
 render(0);

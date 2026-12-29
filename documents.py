@@ -174,7 +174,7 @@ def documents(fetch, firm, period, kind, first, last, page=0, search="", status=
     return list(result.values())
 
 
-CARDS = ("cari","cek","senet","hesap","hizmet")
+CARDS = ("cari","kasa","banka","cek","senet","hesap","hizmet")
 HEADS = {"talep":"DEMANDFICHE","alis":"ORFICHE","satis":"ORFICHE","fatura":"INVOICE",
          "acik":"STFICHE","irsaliye":"STFICHE","fis":"STFICHE"}
 ST_TYPES = "1,2,3,6,7,8"
@@ -245,6 +245,8 @@ def detail(fetch,firm,period,kind,record,first,last,movement=1):
     f,p=_prefix(firm,period)
     if type(record) is not int or not 1<=record<=2147483647:
         raise ValueError("Geçersiz referans.")
+    if kind in VOUCHERS:
+        return _voucher(fetch,f,p,kind,record)
     if kind in CARDS:
         return cards(fetch,firm,period,kind,first,last,record=record,movement=movement)
     if kind not in HEADS:
@@ -290,6 +292,8 @@ def cards(fetch,firm,period,kind,first,last,page=0,search="",record=0,movement=1
     if kind not in CARDS or type(record) is not int or not 0<=record<=2147483647:
         raise ValueError("Kart seçimini kontrol edin.")
     until=end+timedelta(days=1)
+    if kind in MONEY:
+        return _money_cards(fetch,f,p,kind,start,until,page,search,record,movement)
     instrument=kind in ("cek","senet")
     where="c.LOGICALREF>0"
     params=[]
@@ -390,7 +394,7 @@ def cards(fetch,firm,period,kind,first,last,page=0,search="",record=0,movement=1
               f"LEFT JOIN {p}_INVOICE h ON t.MODULENR=4 AND h.LOGICALREF=t.SOURCEFREF AND h.CANCELLED=0")
         extra=("h.FICHENO doc,h.MODULENO modnr,NULL inv" if ledger else
                "COALESCE(h.FICHENO,t.TRANNO) doc,t.MODULENR modnr,h.LOGICALREF inv")
-        sql=f"""SELECT COUNT(*) OVER() matches,CONVERT(varchar(10),t.DATE_,23) dt,{extra},t.TRCODE typ,
+        sql=f"""SELECT COUNT(*) OVER() matches,t.LOGICALREF rid,CONVERT(varchar(10),t.DATE_,23) dt,{extra},t.TRCODE typ,
             {debit} dr,{credit} cr FROM {p}_{tr} t WITH (READCOMMITTED) {join}
             WHERE t.{key}=? AND t.CANCELLED=0 AND t.DATE_>=? AND t.DATE_<? ORDER BY t.DATE_,t.LOGICALREF"""
     sql+=f" OFFSET {(movement-1)*200} ROWS FETCH NEXT 200 ROWS ONLY OPTION(MAXDOP 2, RECOMPILE)"
@@ -403,10 +407,170 @@ def cards(fetch,firm,period,kind,first,last,page=0,search="",record=0,movement=1
         if kind=="hizmet":
             line=[r["dt"],r["doc"],r["customer"],float(r["qty"] or 0),r["unit"],float(r["net"] or 0)]
         else:
+            d.setdefault("targets",[]).append(dict(kind="muhfis" if ledger else "carifis",
+                                                  ref=r["rid"],no=r["doc"]))
             line=[r["dt"],r["doc"],r["modnr"],r["typ"],float(r["dr"] or 0),float(r["cr"] or 0)]
         d["lines"].append(line)
         if r["inv"]:
             invoices[r["inv"]]=dict(kind="fatura",ref=r["inv"],no=r["doc"],date=r["dt"])
     d["related"]=list(invoices.values())
     return d
+
+
+# Finans hareketleri için banka fişine yalnız banka modülünden gidilir.
+# Başka modüller aynı sayısal referansı kendi tablolarında kullanabilir.
+MONEY = {"kasa":("KSCARD","KSLINES","CARDREF","NAME","CCURRENCY"),
+         "banka":("BANKACC","BNFLINE","BNACCREF","DEFINITION_","CURRENCY")}
+VOUCHERS = ("kasafis","bankafis","carifis","muhfis")
+
+
+def _amount(x):
+    return float(x or 0)
+
+
+def _money_cards(fetch,f,p,kind,start,until,page,search,record,movement):
+    card,table,key,title,currency=MONEY[kind]
+    cash=kind=="kasa"
+    where="c.LOGICALREF>0"
+    params=[start,start,start,until]
+    if record:
+        where+=" AND c.LOGICALREF=?"
+        params.append(record)
+    if search:
+        where+=f" AND (CHARINDEX(?,c.CODE)>0 OR CHARINDEX(?,c.{title})>0)"
+        params.extend([search,search])
+    paging=f" OFFSET {(page-1)*60} ROWS FETCH NEXT 60 ROWS ONLY" if page else ""
+    sql=f"""SELECT c.LOGICALREF rid,c.CODE code,c.{title} title,c.ACTIVE inactive,c.{currency} curr,
+        a.opening,a.dr,a.cr,a.n,COUNT(*) OVER() matches
+        FROM {f}_{card} c WITH (READCOMMITTED)
+        LEFT JOIN (SELECT t.{key} account_id,
+            SUM(CASE WHEN t.DATE_<? THEN CASE WHEN t.SIGN=0 THEN v.amt ELSE -v.amt END ELSE 0 END) opening,
+            SUM(CASE WHEN t.DATE_>=? AND t.SIGN=0 THEN v.amt ELSE 0 END) dr,
+            SUM(CASE WHEN t.DATE_>=? AND t.SIGN=1 THEN v.amt ELSE 0 END) cr,
+            COUNT(*) n
+            FROM {p}_{table} t WITH (READCOMMITTED)
+            CROSS APPLY (SELECT CONVERT(decimal(29,6),t.AMOUNT) amt) v
+            WHERE t.CANCELLED=0 AND t.DATE_<? GROUP BY t.{key}) a ON a.account_id=c.LOGICALREF
+        WHERE {where} ORDER BY c.CODE,c.LOGICALREF{paging} OPTION(MAXDOP 2, RECOMPILE)"""
+    rows=fetch(sql,tuple(params))
+    headers=["Kasa kodu" if cash else "Banka hesabı","Açıklama","Önceki bakiye (TL)",
+             "Borç (TL)","Alacak (TL)","Son bakiye (TL)","Hesap döviz kodu","Durum"]
+    data=[]
+    for r in rows:
+        op,dr,cr=(r[k] or 0 for k in ("opening","dr","cr"))
+        code=r["code"] or f"Ref. {r['rid']}"
+        values=[code,r["title"],_amount(op),_amount(dr),_amount(cr),_amount(op+dr-cr),r["curr"],
+                {0:"Aktif",1:"Pasif"}.get(r["inactive"],"Tanımsız")]
+        data.append(dict(kind=kind,ref=r["rid"],no=code,headers=headers,values=values,lines=[],related=[]))
+    if not record:
+        return dict(rows=data,page=page,total=rows[0]["matches"] if rows else 0) if page else data
+    if not data:
+        raise ValueError("Hesap bulunamadı.")
+    d=data[0]
+    d["columns"]=["Tarih","Fiş / hareket","Modül","İşlem kodu","Borç (TL)","Alacak (TL)",
+                  "Bakiye (TL)","Açıklama"]
+    number="t.FICHENO" if cash else "COALESCE(h.FICHENO,k.FICHENO,s.ROLLNO,t.TRANNO)"
+    module="10" if cash else "t.MODULENR"
+    joins="" if cash else f"""LEFT JOIN {p}_BNFICHE h ON t.MODULENR=7 AND h.LOGICALREF=t.SOURCEFREF AND h.CANCELLED=0
+        LEFT JOIN {p}_KSLINES k ON t.MODULENR=10 AND k.LOGICALREF=t.SOURCEFREF AND k.CANCELLED=0
+        LEFT JOIN {p}_CSROLL s ON t.MODULENR=6 AND s.LOGICALREF=t.SOURCEFREF AND s.CANCELLED=0"""
+    sql=f"""SELECT m.*,COUNT(*) OVER() matches FROM (
+        SELECT t.LOGICALREF rid, t.DATE_ sortdate,CONVERT(varchar(10),t.DATE_,23) dt,
+            {number} doc,{module} modnr,t.TRCODE typ,t.SIGN side_,t.AMOUNT amt,t.LINEEXP note,
+            SUM(CONVERT(decimal(29,6),CASE WHEN t.SIGN=0 THEN t.AMOUNT ELSE -t.AMOUNT END))
+              OVER(ORDER BY t.DATE_,t.LOGICALREF ROWS UNBOUNDED PRECEDING) balance
+        FROM {p}_{table} t WITH (READCOMMITTED) {joins}
+        WHERE t.{key}=? AND t.CANCELLED=0 AND t.DATE_<?) m
+        WHERE m.sortdate>=? ORDER BY m.sortdate,m.rid
+        OFFSET {(movement-1)*200} ROWS FETCH NEXT 200 ROWS ONLY OPTION(MAXDOP 2, RECOMPILE)"""
+    items=fetch(sql,(record,until,start))
+    if movement>1 and not items:
+        raise ValueError("Hareketler değişti. Hesabı yeniden açın.")
+    d.update(movement=movement,movementCount=items[0]["matches"] if items else 0,targets=[])
+    for r in items:
+        no=r["doc"] or f"Hareket #{r['rid']}"
+        amt=_amount(r["amt"])
+        d["lines"].append([r["dt"],no,r["modnr"],r["typ"],0 if r["side_"] else amt,
+                           amt if r["side_"] else 0,_amount(r["balance"]),r["note"]])
+        d["targets"].append(dict(kind=kind+"fis",ref=r["rid"],no=no))
+    return d
+
+
+def _voucher(fetch,f,p,kind,record):
+    # Önce kaynak satırı doğrula. Modülün kendi fiş anahtarı yoksa yalnız o hareketi getir.
+    if kind=="kasafis":
+        sql=f"""SELECT t.LOGICALREF rid,t.FICHENO doc,10 modnr,t.TRCODE typ,
+            CONVERT(varchar(10),t.DATE_,23) dt,k.CODE account_code,
+            COALESCE(c.CODE,b.CODE) counterpart,t.SIGN side_,t.AMOUNT amt,t.LINEEXP note,
+            b1.LOGICALREF bankline,i.LOGICALREF inv,i.FICHENO invoice_no
+            FROM {p}_KSLINES t WITH (READCOMMITTED)
+            JOIN {f}_KSCARD k ON k.LOGICALREF=t.CARDREF
+            LEFT JOIN {p}_CLFLINE cl ON t.TRCODE IN (11,12) AND cl.LOGICALREF=t.TRANSREF
+                AND cl.MODULENR=10 AND cl.SOURCEFREF=t.LOGICALREF AND cl.CANCELLED=0
+            LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=cl.CLIENTREF
+            LEFT JOIN {p}_BNFLINE b1 ON b1.MODULENR=10 AND b1.SOURCEFREF=t.LOGICALREF
+                AND b1.LOGICALREF=t.TRANSREF AND b1.CANCELLED=0
+            LEFT JOIN {f}_BANKACC b ON b.LOGICALREF=b1.BNACCREF
+            LEFT JOIN {p}_INVOICE i ON t.TRCODE BETWEEN 31 AND 39 AND i.LOGICALREF=t.TRANSREF
+                AND i.TRCODE=t.TRCODE-30 AND i.CANCELLED=0
+            WHERE t.LOGICALREF=? AND t.CANCELLED=0"""
+    elif kind=="bankafis":
+        sql=f"""SELECT t.LOGICALREF rid,COALESCE(h.FICHENO,k.FICHENO,s.ROLLNO,t.TRANNO) doc,
+            t.MODULENR modnr,t.TRCODE typ,CONVERT(varchar(10),t.DATE_,23) dt,
+            b.CODE account_code,COALESCE(c.CODE,cc.CODE) counterpart,t.SIGN side_,t.AMOUNT amt,
+            t.LINEEXP note,k.LOGICALREF cashline,h.LOGICALREF headref
+            FROM {p}_BNFLINE a WITH (READCOMMITTED)
+            LEFT JOIN {p}_BNFICHE h ON a.MODULENR=7 AND a.SOURCEFREF=h.LOGICALREF AND h.CANCELLED=0
+            JOIN {p}_BNFLINE t WITH (READCOMMITTED) ON
+                ((h.LOGICALREF IS NOT NULL AND t.MODULENR=7 AND t.SOURCEFREF=h.LOGICALREF)
+                 OR (h.LOGICALREF IS NULL AND t.LOGICALREF=a.LOGICALREF))
+            LEFT JOIN {p}_KSLINES k ON t.MODULENR=10 AND k.LOGICALREF=t.SOURCEFREF AND k.CANCELLED=0
+            LEFT JOIN {p}_CSROLL s ON t.MODULENR=6 AND s.LOGICALREF=t.SOURCEFREF AND s.CANCELLED=0
+            LEFT JOIN {f}_KSCARD cc ON cc.LOGICALREF=k.CARDREF
+            LEFT JOIN {f}_BANKACC b ON b.LOGICALREF=t.BNACCREF
+            LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=t.CLIENTREF
+            WHERE a.LOGICALREF=? AND a.CANCELLED=0 AND t.CANCELLED=0 ORDER BY t.LINENR,t.LOGICALREF"""
+    elif kind=="muhfis":
+        sql=f"""SELECT t.LOGICALREF rid,h.FICHENO doc,h.MODULENO modnr,t.TRCODE typ,
+            CONVERT(varchar(10),t.DATE_,23) dt,c.CODE account_code,t.CROSSCODE counterpart,
+            t.DEBIT dr,t.CREDIT cr,t.LINEEXP note
+            FROM {p}_EMFLINE a WITH (READCOMMITTED)
+            LEFT JOIN {p}_EMFICHE h ON h.LOGICALREF=a.ACCFICHEREF AND h.CANCELLED=0
+            JOIN {p}_EMFLINE t WITH (READCOMMITTED) ON (t.ACCFICHEREF=h.LOGICALREF OR
+                (h.LOGICALREF IS NULL AND t.LOGICALREF=a.LOGICALREF))
+            LEFT JOIN {f}_EMUHACC c ON c.LOGICALREF=t.ACCOUNTREF
+            WHERE a.LOGICALREF=? AND a.CANCELLED=0 AND t.CANCELLED=0 ORDER BY t.LINENO_,t.LOGICALREF"""
+    else:
+        sql=f"""SELECT t.LOGICALREF rid,COALESCE(h.FICHENO,i.FICHENO,t.TRANNO) doc,
+            t.MODULENR modnr,t.TRCODE typ,CONVERT(varchar(10),t.DATE_,23) dt,
+            c.CODE account_code,NULL counterpart,t.SIGN side_,t.AMOUNT amt,t.LINEEXP note,
+            i.LOGICALREF inv,i.FICHENO invoice_no,k.LOGICALREF cashline
+            FROM {p}_CLFLINE a WITH (READCOMMITTED)
+            LEFT JOIN {p}_CLFICHE h ON a.MODULENR=5 AND h.LOGICALREF=a.SOURCEFREF AND h.CANCELLED=0
+            JOIN {p}_CLFLINE t WITH (READCOMMITTED) ON ((t.MODULENR=5 AND t.SOURCEFREF=h.LOGICALREF)
+                OR (h.LOGICALREF IS NULL AND t.LOGICALREF=a.LOGICALREF))
+            LEFT JOIN {p}_INVOICE i ON t.MODULENR=4 AND i.LOGICALREF=t.SOURCEFREF AND i.CANCELLED=0
+            LEFT JOIN {p}_KSLINES k ON t.MODULENR=10 AND k.LOGICALREF=t.SOURCEFREF AND k.CANCELLED=0
+            LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=t.CLIENTREF
+            WHERE a.LOGICALREF=? AND a.CANCELLED=0 AND t.CANCELLED=0 ORDER BY t.LINENR,t.LOGICALREF"""
+    items=fetch(sql+" OPTION(MAXDOP 2, RECOMPILE)",(record,))
+    clicked=next((r for r in items if r["rid"]==record),None)
+    if not clicked:
+        raise ValueError("Fiş bulunamadı veya hareket iptal edilmiş.")
+    no=clicked["doc"] or f"Hareket #{record}"
+    lines=[]
+    for r in items:
+        if "dr" in r:
+            dr,cr=r["dr"],r["cr"]
+        else:
+            dr,cr=(0,r["amt"]) if r["side_"] else (r["amt"],0)
+        lines.append([r["rid"],r["account_code"],r["counterpart"],r["typ"],_amount(dr),_amount(cr),r["note"]])
+    links=[]
+    for k,field in (("kasafis","cashline"),("bankafis","bankline"),("fatura","inv")):
+        if clicked.get(field):
+            links.append(dict(kind=k,ref=clicked[field],no=clicked.get("invoice_no") or no,date=clicked["dt"]))
+    return dict(kind=kind,ref=record,no=no,related=links,lines=lines,voucher=True,
+        headers=["Fiş / hareket","Tarih","Modül","Seçili hareket","Borç toplamı (TL)","Alacak toplamı (TL)"],
+        values=[no,clicked["dt"],clicked["modnr"],record,round(sum(l[4] for l in lines),2),round(sum(l[5] for l in lines),2)],
+        columns=["Hareket","Hesap","Karşı hesap / cari","İşlem kodu","Borç (TL)","Alacak (TL)","Açıklama"])
 

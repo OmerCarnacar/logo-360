@@ -1,13 +1,12 @@
-## LOGO 360 v1.1.0
+## LOGO 360 v1.2.0
 
-[Tanıtım ve interaktif demo](https://omercarnacar.github.io/logo-360/#demo) · [Kurulum kılavuzu](https://github.com/OmerCarnacar/logo-360#readme)
+[Tanıtım ve interaktif demo](https://omercarnacar.github.io/logo-360/#demo) · [Kurulum ve kullanım](https://github.com/OmerCarnacar/logo-360#readme)
 
-**LOGO-360-v1.1.0.zip** dosyasını indirin ve klasöre çıkarın.
+**LOGO-360-v1.2.0.zip** dosyasını indirip klasöre çıkarın. Canlı hesap ekranı için Windows üzerinde Python 3.10+, pyodbc ve okuma yetkili bir ODBC bağlantısı gerekir. Paket klasöründe **python panel.py** çalıştırın.
 
-- **Yerel SQL paneli** için okuma yetkili Windows ODBC bağlantısı, Python 3.10+ ve pyodbc gerekir. Paket klasöründe **python panel.py** çalıştırın. Firma ve dönem seçerek kendi verilerinizi inceleyin.
-- Talepler, satınalma ve satış siparişleri, irsaliyeler, faturalar ve stok fişleri arasında Logo referanslarıyla geçiş yapabilirsiniz. Kalemlerde varsa LOT ve seri hareketleri görünür.
-- Cari bakiyeleri, çek ve senet bordrolarını, pasif ve hareketsiz hesaplar dahil hesap planını ve hizmet kartlarını inceleyebilirsiniz.
-- Filtrelenmiş listeyi veya tek fişi Excel'e aktarabilirsiniz. Kart hareketleri ve bu hareketlerin Excel çıktısı sayfa başına 200 kayıtla sınırlıdır.
-- **Dosya modu** için index.html dosyasını açın. Firma, dönem ve aşamaları kendi ihtiyaçlarınıza göre tanımlayın.
+- Kasa ve banka bakiyelerinde önceki bakiye, tarih aralığındaki borç, alacak ve son bakiyeyi kontrol edin.
+- Ekstrede işlem sonrası bakiyeyi görün. Hareketi seçerek fiş satırlarını ve varsa bağlı belgeleri açın.
+- Cari ve muhasebe hesaplarında da hareketten fişe geçin.
+- Hesap listesini, görüntülenen hareket sayfasını veya tek fişi Excel’e aktarın. Ekstre sayfası en çok 200 hareket içerir.
 
-Kendi yerel bağlantı adresinizi, planlarınızı, SQL raporlarınızı ve Excel çıktılarını paylaşmayın. Araç bağımsız ve ücretsizdir. ERP kayıtlarını değiştirmez.
+Dosyalarla çalışmak için **index.html** dosyasını açın. Tanıtımdaki kayıtlar kurgusaldır. Dağıtım paketi boş gelir. Yerel bağlantı adresinizi ve raporlarınızı paylaşmayın. LOGO 360 bağımsız ve ücretsiz bir kontrol aracıdır. ERP verisini değiştirmez.

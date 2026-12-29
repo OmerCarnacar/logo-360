@@ -1,7 +1,7 @@
 (()=>{
  const root=document.getElementById('docs'), live=!!root.dataset.live;
  const kinds=new Map(Object.entries({talep:'Talep',alis:'Satınalma siparişi',satis:'Satış siparişi',acik:'Faturalanmamış irsaliye',irsaliye:'İrsaliye',fatura:'Fatura',fis:'Stok fişi'}));
- const cards=new Map(Object.entries({cari:'Cari bakiyeler',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
+ const cards=new Map(Object.entries({cari:'Cari bakiyeler',kasa:'Kasa bakiyeleri',banka:'Banka bakiyeleri',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
  if(live)for(const [key,name] of cards)kinds.set(key,name);
  const head=['Belge','Referans','Fiş no','Tarih','Tür kodu','Cari kodu','Durum','Net tutar','Bağlı belge','Satır'];
  const detail=['Malzeme / hizmet','Birim','Miktar','Karşılanan / sevk','İptal','Kalan','Satır neti','Termin','Bağlı belge'];
@@ -18,13 +18,15 @@
  let data=[],view=[],page=0,version=0;
  if(!live)el('dk').add(new Option('Tüm belgeler',''));
  for(const [id,title] of kinds)el('dk').add(new Option(title,id));
+ const voucherNames={kasafis:'Kasa fişi',bankafis:'Banka hareketi',carifis:'Cari hareket',muhfis:'Muhasebe fişi'};
+ for(const [id,label] of Object.entries(voucherNames))kinds.set(id,label);
  function header(d){return [kinds.get(d.kind),String(d.ref),d.no,d.date,d.typ,d.customer,d.status,d.amount,d.links.join(', '),d.lines?.length??d.lineCount]}
  const extra=['Açıklama','Ambar','Birim fiyat','LOT / seri ve miktar'];
  const lineHead=d=>d.columns||(d.related?[...detail,...extra]:detail);
  function download(docs){
   if(docs[0].headers){
-   const d=docs[0],sheets=[[cards.get(d.kind),d.headers,docs.map(x=>x.values)]];
-   if(d.columns)sheets.push(['Hareketler',['Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
+   const d=docs[0],sheets=[[kinds.get(d.kind),d.headers,docs.map(x=>x.values)]];
+   if(d.columns)sheets.push([d.voucher?'Fiş satırları':'Hareketler',[d.voucher?'Fiş / hareket':'Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
    excelFile('LOGO-360-'+d.kind,sheets);return
   }
   excelFile('LOGO-360-Belgeler',[['Belgeler',head,docs.map(header)],['Fiş satırları',[...head.slice(0,6),'Sıra',...lineHead(docs[0])],docs.flatMap(d=>d.lines.map((line,i)=>[...header(d).slice(0,6),i+1,...line]))]])
@@ -62,7 +64,7 @@
     panel.append(b)
    }
   }
-  const note=card?(d.kind==='cek'||d.kind==='senet'?'Bordro hareketleri · tüm dönem':'Seçilen aralıktaki hareketler'):'Fiş satırları';
+  const note=d.voucher?'Fiş / hareket satırları':card?(d.kind==='cek'||d.kind==='senet'?'Bordro hareketleri · tüm dönem':'Seçilen aralıktaki hareketler'):'Fiş satırları';
   el('docInfo').textContent=note+' · '+d.lines.length+(d.related&&!card&&!d.related.length?' · Bağlı belge bulunamadı.':'');
   const bar=el('moveBar');bar.replaceChildren();
   el('done').textContent='Excel’e aktar';
@@ -78,14 +80,32 @@
    el('docInfo').textContent=note+' · '+d.movementCount+' hareket · Sayfa '+d.movement+' / '+pages+' · Bağlantılar ve hareket çıktısı bu sayfaya aittir.'
   }
   if(!live&&d.links.length)el('docInfo').textContent+=' · Bağlı belge '+d.links.join(', ');
-  const add=table(dialog.querySelector('.scroll'),lineHead(d));d.lines.forEach(add);
+  const add=table(dialog.querySelector('.scroll'),lineHead(d));
+  let chosen=null;
+  d.lines.forEach((row,i)=>{
+   const tr=add(row);
+   if(d.voucher&&row[0]===d.ref){
+    chosen=tr;tr.style.background='#d8f4ea';tr.style.fontWeight='600';
+   }
+   if(!d.targets?.[i])return;
+   const link=d.targets[i],b=document.createElement('button');
+   b.textContent=link.no||'Hareket #'+link.ref;b.title='Fiş ayrıntısını aç';
+   tr.cells[1].replaceChildren(b);tr.className='docRow';
+   tr.onclick=()=>{
+    stack.at(-1).offset=dialog.querySelector('.scroll').scrollTop;
+    visit(link,[...stack,{doc:link,group:d.targets}])
+   }
+  });
   dialog.querySelector('.scroll').scrollLeft=0;
   const {group,doc}=stack.at(-1),index=group.indexOf(doc);
   el('backDoc').hidden=stack.length===1;
   el('prevDoc').disabled=index<=0;el('nextDoc').disabled=index<0||index>=group.length-1;
   el('done').onclick=()=>download([d]);
   if(!dialog.open)dialog.showModal();
-  dialog.scrollTop=0
+  dialog.scrollTop=0;
+  const scroller=dialog.querySelector('.scroll');
+  scroller.scrollTop=stack.at(-1).offset||0;
+  if(chosen)scroller.scrollTop=Math.max(0,chosen.offsetTop-scroller.clientHeight/2)
  }
  async function visit(doc,path,movement=1){
   const id=++ticket,v=version;
@@ -95,7 +115,7 @@
    const result=await loadDoc(doc,movement);
    if(id!==ticket||v!==version)return;
    target.textContent=old.startsWith('Ayrıntı okunuyor')?'Liste hazır.':old;
-   stack=path;show(result)
+   stack=path;const frame=stack.at(-1);if(frame.movement!==movement)frame.offset=0;frame.movement=movement;show(result)
   }catch(e){if(id===ticket&&v===version)target.textContent=e.message}
  }
  function openDoc(d){visit(d,[{doc:d,group:view}])}
@@ -103,7 +123,7 @@
   const {doc,group}=stack.at(-1),next=group[group.indexOf(doc)+n];
   if(next)visit(next,[...stack.slice(0,-1),{doc:next,group}])
  }
- el('backDoc').onclick=()=>visit(stack.at(-2).doc,stack.slice(0,-1));
+ el('backDoc').onclick=()=>visit(stack.at(-2).doc,stack.slice(0,-1),stack.at(-2).movement);
  el('prevDoc').onclick=()=>step(-1);el('nextDoc').onclick=()=>step(1);
  dialog.onclose=()=>{ticket++;stack=[]};
  function draw(){
@@ -150,6 +170,7 @@
    el('ds').hidden=!states.length;el('dfld').value='no';el('dfld').options[1].disabled=k==='talep'
   }
   function explain(k){
+   if(k==='kasa'||k==='banka')return 'Önceki bakiye dönem başından başlangıç gününe kadar olan tutardır. Son bakiye önceki bakiye + borç − alacak olarak hesaplanır. Hareketlerden fiş numarasına tıklayın. Tutarlar yerel para birimindedir (TL).';
    if(k==='cari'||k==='hesap')return 'Bakiyeler dönem başından bitiş tarihine kadar borç eksi alacaktır. Hareketler seçili aralıkla sınırlıdır.'+(k==='hesap'?' Pasif ve hareketsiz hesaplar dahildir. Her hesap yalnız doğrudan kendi hareketlerini içerir.':'');
    if(k==='cek'||k==='senet')return 'Tarih aralığı vadeye uygulanır. Durum günceldir. Ayrıntıda dönem içindeki tüm bordro hareketleri gösterilir.';
    if(k==='hizmet')return 'Tüm hizmet kartları gösterilir. Tarih filtresi yalnız kart hareketlerine uygulanır.';
@@ -181,7 +202,7 @@
    if(!path){invalidate();el('dm').textContent='Firma, dönem ve geçerli tarihler seçin.';return}
    abort?.abort();abort=new AbortController();ticket++;
    const current=++version;
-   el('dm').textContent=n?'Fişler okunuyor…':'Filtrelenen tüm fişler Excel için hazırlanıyor…';
+   el('dm').textContent=n?'Kayıtlar okunuyor…':'Filtrelenen kayıtlar Excel için hazırlanıyor…';
    el('dx').disabled=el('dprev').disabled=el('dnext').disabled=true;
    try{
     const result=await get(path+'&page='+n,abort.signal);
