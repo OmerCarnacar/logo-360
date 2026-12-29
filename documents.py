@@ -2,7 +2,12 @@
 from datetime import date, timedelta
 
 
-def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0):
+def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0, wh=-1):
+    if kind=="ambarlar":
+        _prefix(firm,period)
+        return fetch("SELECT NR nr,NAME title FROM L_CAPIWHOUSE WITH (READCOMMITTED) WHERE FIRMNR=? AND NR>=0 ORDER BY NR",(firm,))
+    if kind in ("stok","lot"):
+        return _inventory(fetch,firm,period,kind,first,last,page,search,status,wh)
     if kind in CARDS:
         return cards(fetch,firm,period,kind,first,last,page,search,record)
     if kind not in ('talep','alis','satis','acik','irsaliye','fatura','fis'):
@@ -46,7 +51,7 @@ def documents(fetch, firm, period, kind, first, last, page=0, search="", status=
             order = "l.LINENO_"
         else:
             head,lines,key = 'STFICHE','STLINE','STFICHEREF'
-            extra = "AND l.CANCELLED=0 AND l.LINETYPE IN (0,1,4)"
+            extra = "AND l.CANCELLED=0 AND l.LINETYPE IN (0,1,4,5,6,8,9)"
             if kind=='fatura':
                 head,key = 'INVOICE','INVOICEREF'
                 joins += f"LEFT JOIN {p}_STFICHE b ON b.LOGICALREF=l.STFICHEREF AND b.CANCELLED=0 "
@@ -241,10 +246,12 @@ def _links(fetch,p,kind,rid):
     return [dict(kind=r["kind"],ref=r["rid"],no=r["doc"],date=r["dt"]) for r in fetch(sql,(rid,)*len(edges))]
 
 
-def detail(fetch,firm,period,kind,record,first,last,movement=1):
+def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0):
     f,p=_prefix(firm,period)
     if type(record) is not int or not 1<=record<=2147483647:
         raise ValueError("Geçersiz referans.")
+    if kind in STOCK:
+        return _inventory(fetch,firm,period,kind,first,last,wh=wh,lot=lot,record=record,movement=movement)
     if kind in VOUCHERS:
         return _voucher(fetch,f,p,kind,record)
     if kind in CARDS:
@@ -271,7 +278,7 @@ def detail(fetch,firm,period,kind,record,first,last,movement=1):
             LEFT JOIN {f}_UNITSETL u ON u.LOGICALREF=t.UOMREF
             WHERE l.{key}=? AND l.CANCELLED=0 ORDER BY l.LOGICALREF,t.LOGICALREF OPTION(MAXDOP 2, RECOMPILE)""",(record,)):
             lots.setdefault(r["lid"],[]).append(f"{r['lot']} · {float(r['qty'] or 0):g} {r['unit'] or ''} (Ambar {r['wh']})")
-    for line,lid in zip(d["lines"],d.pop("ids")):
+    for line,lid in zip(d["lines"],d["ids"]):
         line.append(" / ".join(lots.get(lid,[])))
     return d
 
@@ -573,4 +580,143 @@ def _voucher(fetch,f,p,kind,record):
         headers=["Fiş / hareket","Tarih","Modül","Seçili hareket","Borç toplamı (TL)","Alacak toplamı (TL)"],
         values=[no,clicked["dt"],clicked["modnr"],record,round(sum(l[4] for l in lines),2),round(sum(l[5] for l in lines),2)],
         columns=["Hareket","Hesap","Karşı hesap / cari","İşlem kodu","Borç (TL)","Alacak (TL)","Açıklama"])
+
+
+STOCK = ("stok","lot","lotliste")
+
+
+def _inventory(fetch,firm,period,kind,first,last,page=1,search="",status="",wh=-1,lot=0,record=0,movement=1):
+    f,p=_prefix(firm,period)
+    start,end=date.fromisoformat(first),date.fromisoformat(last)
+    if start>end or end==date.max or len(search)>120 or status not in ("","Bakiyeli","Negatif","Fiş satırı eksik"):
+        raise ValueError("Tarih, arama veya bakiye seçimini kontrol edin.")
+    for value,minimum,maximum in ((wh,-1,32767),(lot,0,2147483647),(record,0,2147483647),
+                                   (page,0,1000000),(movement,1,1000000)):
+        if type(value) is not int or not minimum<=value<=maximum:
+            raise ValueError("Ambar, LOT veya sayfa bilgisi geçersiz.")
+    if (record and wh<0) or (kind=="lotliste" and not record):
+        raise ValueError("Malzeme ve ambar seçin.")
+    until=end+timedelta(days=1)
+    by_lot=kind!="stok"
+    listing=kind=="lotliste"
+    if listing:
+        page=movement
+    item,warehouse=("t.ITEMREF","t.INVENNO") if by_lot else ("t.STOCKREF","t.SOURCEINDEX")
+    table=p+("_SLTRANS" if by_lot else "_STLINE")
+    lot_key="ISNULL(t.SLREF,0)" if by_lot else "0"
+    where=f"t.CANCELLED=0 AND {warehouse}<>-1 AND t.IOCODE IN (1,2,3,4) AND t.DATE_<?"
+    args=[until]
+    if by_lot:
+        qty="t.MAINAMOUNT"
+        where+=f" AND {item} IN (SELECT LOGICALREF FROM {f}_ITEMS WHERE TRACKTYPE=1)"
+        if record and not listing:
+            where+=" AND ISNULL(t.SLREF,0)=?"
+            args.append(lot)
+    else:
+        # Stok ana birim oranında sıfır gelen her katsayı ayrı ayrı 1 kabul edilir.
+        qty="t.AMOUNT*COALESCE(NULLIF(t.UINFO2,0),1)*1.0/COALESCE(NULLIF(t.UINFO1,0),1)"
+        where+=""" AND t.STATUS=0 AND t.STOCKREF>0 AND t.LINETYPE NOT IN (2,3,4,7,11)
+            AND NOT (t.TRCODE IN (5,10) AND t.STFICHEREF=0)"""
+    if wh>=0:
+        where+=f" AND {warehouse}=?"
+        args.append(wh)
+    if record:
+        where+=f" AND {item}=?"
+        args.append(record)
+    if search:
+        where+=f""" AND ({item} IN (SELECT LOGICALREF FROM {f}_ITEMS WHERE
+            CHARINDEX(?,CODE)>0 OR CHARINDEX(?,NAME)>0)"""
+        args.extend([search,search])
+        if by_lot:
+            where+=f" OR t.SLREF IN (SELECT LOGICALREF FROM {p}_SERILOTN WHERE CHARINDEX(?,CODE)>0)"
+            args.append(search)
+        where+=")"
+    lot_group=","+lot_key if by_lot else ""
+    exceptions="SUM(CASE WHEN ISNULL(t.STTRANSREF,0)=0 THEN 1 ELSE 0 END)" if by_lot else "0"
+    size=200 if listing else 60
+    paging=f"OFFSET {(page-1)*size} ROWS FETCH NEXT {size} ROWS ONLY" if page else "OFFSET 0 ROWS FETCH NEXT 50001 ROWS ONLY"
+    cutoff={"":"","Bakiyeli":"WHERE ABS(q.closing)>0.000001","Negatif":"WHERE q.closing < -0.000001","Fiş satırı eksik":"WHERE q.orphan_count>0"}[status]
+    sql=f"""WITH sums AS (
+        SELECT {item} item,{warehouse} wh,{lot_key} sl,{exceptions} orphan_count,
+          SUM(CASE WHEN t.DATE_>=? AND t.IOCODE IN (1,2) THEN q.qty ELSE 0 END) incoming,
+          SUM(CASE WHEN t.DATE_>=? AND t.IOCODE IN (3,4) THEN q.qty ELSE 0 END) outgoing,
+          SUM(CASE WHEN t.IOCODE IN (1,2) THEN q.qty ELSE -q.qty END) closing
+        FROM {table} t WITH (READCOMMITTED)
+        CROSS APPLY (SELECT CONVERT(float,{qty}) qty) q
+        WHERE {where} GROUP BY {item},{warehouse}{lot_group}
+    ), selected AS (
+        SELECT q.*,COUNT(*) OVER() matches FROM sums q {cutoff}
+        ORDER BY q.item,q.wh,q.sl {paging}
+    )
+    SELECT a.*,i.CODE code,i.NAME title,i.TRACKTYPE track,u.CODE unit,w.NAME whname,n.CODE lot
+    FROM selected a
+    LEFT JOIN {f}_ITEMS i ON i.LOGICALREF=a.item
+    LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=i.UNITSETREF AND u.MAINUNIT=1
+    LEFT JOIN L_CAPIWHOUSE w ON w.FIRMNR=? AND w.NR=a.wh
+    LEFT JOIN {p}_SERILOTN n ON n.LOGICALREF=a.sl AND n.ITEMREF=a.item
+    ORDER BY a.item,a.wh,a.sl OPTION(MAXDOP 2, RECOMPILE)"""
+    rows=fetch(sql,tuple([start,start]+args+[firm]))
+    if len(rows)>50000:
+        raise ValueError("50.000 bakiye satırı aşıldı. Ambar, malzeme veya LOT filtresi kullanın.")
+    total=rows[0]["matches"] if rows else 0
+    headers=["Malzeme","Açıklama","Ambar"]+(["LOT"] if by_lot else [])+["Ana birim","Önceki","Giriş","Çıkış","Son bakiye"]+(["Fiş satırı eksik"] if by_lot else [])
+    data=[]
+    for r in rows:
+        code=r["code"] or f"Malzeme #{r['item']}"
+        whname=str(r["wh"])+" · "+(r["whname"] or "Tanımsız")
+        incoming,outgoing,closing=(_amount(r[k]) for k in ("incoming","outgoing","closing"))
+        amounts=[round(n,6) for n in (closing-incoming+outgoing,incoming,outgoing,closing)]
+        lotcode=r["lot"] or f"Kod yok · Ref {r['sl']}"
+        values=[code,r["title"],whname]+([lotcode] if by_lot else [])+[r["unit"],*amounts]+([r["orphan_count"]] if by_lot else [])
+        data.append(dict(kind="lot" if by_lot else "stok",ref=r["item"],wh=r["wh"],lot=r["sl"],
+                         no=code,headers=headers,values=values,lines=[],related=[],tracked=r["track"]==1))
+    if not record:
+        return dict(rows=data,page=page,total=total) if page else data
+    if not data:
+        raise ValueError("Bu seçim için hareket bulunamadı.")
+    d=data[0]
+    if listing:
+        return dict(kind=kind,ref=record,wh=wh,no=d["no"],headers=headers[:3],values=d["values"][:3],
+                    columns=["Sıra"]+headers[3:],lines=[[(movement-1)*size+i]+v["values"][3:] for i,v in enumerate(data,1)],
+                    targets=[dict(kind="lot",ref=x["ref"],wh=wh,lot=x["lot"],no=x["values"][3]) for x in data],related=[],movement=movement,movementCount=total)
+    if not by_lot and d["tracked"]:
+        d["related"]=[dict(kind="lotliste",ref=record,wh=wh,no=d["no"])]
+    stockline="t.STTRANSREF" if by_lot else "t.LOGICALREF"
+    typ="t.FICHETYPE" if by_lot else "t.TRCODE"
+    sql=f"""WITH ledger AS (
+        SELECT t.DATE_ ts,t.LOGICALREF rid,{stockline} lid,t.STFICHEREF sourceid,
+            {typ} typ,t.IOCODE io,q.qty,
+            SUM(CASE WHEN t.IOCODE IN (1,2) THEN q.qty ELSE -q.qty END)
+              OVER(ORDER BY t.DATE_,t.LOGICALREF ROWS UNBOUNDED PRECEDING) balance
+        FROM {table} t WITH (READCOMMITTED)
+        CROSS APPLY (SELECT CONVERT(float,{qty}) qty) q WHERE {where}
+    ), chosen AS (
+        SELECT m.*,COUNT(*) OVER() matches FROM ledger m WHERE m.ts>=?
+        ORDER BY m.ts,m.rid OFFSET {(movement-1)*200} ROWS FETCH NEXT 200 ROWS ONLY
+    )
+    SELECT a.*,CONVERT(varchar(10),a.ts,23) dt,h.FICHENO doc,h.TRCODE doc_type,
+        h.LOGICALREF hid,b.FICHENO invoice_no,b.LOGICALREF inv
+    FROM chosen a
+    LEFT JOIN {p}_STLINE l WITH (READCOMMITTED) ON l.LOGICALREF=a.lid AND l.STOCKREF=? AND l.CANCELLED=0
+    LEFT JOIN {p}_STFICHE h WITH (READCOMMITTED) ON h.LOGICALREF=l.STFICHEREF AND h.CANCELLED=0
+        AND (a.sourceid=h.LOGICALREF OR a.sourceid=0)
+    LEFT JOIN {p}_INVOICE b WITH (READCOMMITTED) ON b.LOGICALREF=l.INVOICEREF AND b.CANCELLED=0
+    ORDER BY a.ts,a.rid OPTION(MAXDOP 2, RECOMPILE)"""
+    entries=fetch(sql,tuple(args+[start,record]))
+    if movement>1 and not entries:
+        raise ValueError("Hareketler değişti. Malzemeyi yeniden açın.")
+    d.update(movement=movement,movementCount=entries[0]["matches"] if entries else 0,targets=[],
+             columns=["Tarih","Fiş / hareket","İşlem kodu","Yön","Giriş","Çıkış","Bakiye","Fatura","Hareket ref."])
+    for r in entries:
+        incoming=r["io"] in (1,2)
+        amount=round(_amount(r["qty"]),6)
+        no=r["doc"] or r["invoice_no"] or f"Bağlantısız #{r['rid']}"
+        d["lines"].append([r["dt"],no,r["typ"],"Giriş" if incoming else "Çıkış",
+            amount if incoming else 0,0 if incoming else amount,round(_amount(r["balance"]),6),r["invoice_no"],r["rid"]])
+        target=None
+        if r["hid"] or r["inv"]:
+            k="fatura" if not r["hid"] else ("irsaliye" if r["doc_type"] in (1,2,3,6,7,8) else "fis")
+            target=dict(kind=k,ref=r["hid"] or r["inv"],no=no,line=r["lid"])
+        d["targets"].append(target)
+    return d
 

@@ -6,7 +6,7 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.2.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.3.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -28,6 +28,14 @@ DSN, firma ve dönem numarasını girin. Tarayıcı otomatik açılır. Gerekirs
 5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
 6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
 7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Kasa, banka, cari, muhasebe ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+### Malzeme ekstresi ve LOT bakiyeleri
+
+1. **python panel.py** ile yerel paneli açın. Firma ve dönem seçin. **Ambar stok bakiyeleri** veya **LOT bakiyeleri** listesini açın. İsterseniz ambar seçin veya malzeme kodu, malzeme adı ya da LOT koduyla arayın.
+2. Önceki bakiye, seçili dönem içinde başlangıç tarihinden önceki hareketleri kapsar. Seçilen iki gün dahildir. Giriş ve çıkışlar malzemenin ana biriminde gösterilir. Tarih sonu bakiyesi önceki bakiye + giriş − çıkıştır. **Bakiyeli** filtresi sıfırdan farklı, **Negatif** filtresi sıfırın altındaki miktarları gösterir.
+3. Malzeme satırını seçin. LOT izlenen malzemelerde **LOT bakiyelerini aç** ile aynı ambarın partilerini inceleyin. LOT koduna, ardından fiş numarasına tıklayın. Fiş açıldığında ilgili malzeme satırı vurgulanır. **Kaynağa dön** ile aynı hareket sayfasına dönebilirsiniz.
+4. Ambar miktarları stok satırlarından, LOT miktarları parti hareketlerinin giriş ve çıkışlarından hesaplanır. LOT ekranı tarih sonu hareket bakiyesini gösterir. Güncel kalan miktar alanı geçmiş tarihlere uygulanmaz. **Fiş satırı eksik** filtresi kaynak satır referansı bulunmayan hareketleri olan LOT’ları getirir. Bağlantısı doğrulanamayan hareketler miktara dahil edilir ve fişe geçiş sunulmaz.
+5. Liste çıktısında en çok 50.000 bakiye satırı, hareket çıktısında görüntülenen 200 satırlık sayfa yer alır. Daha büyük listelerde ambar ve malzeme filtrelerini kullanın. Seçili fişi ayrıca Excel’e aktarabilirsiniz.
 
 ### Kasa ve banka ekstreleri
 

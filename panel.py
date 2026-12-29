@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import secrets
+import re
 from urllib.parse import urlsplit,parse_qs
 import webbrowser
 
@@ -17,7 +18,7 @@ def serve(fetch,firm,period,beg,finish):
     home=f"""<!doctype html><html lang="tr"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>LOGO 360 · Yerel panel</title><style>{style}</style></head>
-    <body><main><header><small>LOGO 360 · v1.2.0</small><h1>Fişler ve hesaplar</h1>
+    <body><main><header><small>LOGO 360 · v1.3.0</small><h1>Fişler ve hesaplar</h1>
     <p>Yerel SQL bağlantısı · Yalnız okuma</p></header>
     <section id="docs" data-live="1" data-api="{path}api"></section>
     <footer>Bu paneli kapatmak için komut penceresinde Ctrl+C tuşlarına basın.</footer>
@@ -66,9 +67,10 @@ def serve(fetch,firm,period,beg,finish):
                 date.fromisoformat(last)
                 if len(parts)==1:
                     result=documents(fetch,firm,period,parts[0],first,last,int(arg("page","1")),
-                        arg("search").strip(),arg("status"),arg("field","no"),summary=True)
+                        arg("search").strip(),arg("status"),arg("field","no"),summary=True,wh=int(arg("wh","-1")))
                 elif len(parts)==3 and parts[1]=="detail":
-                    result=detail(fetch,firm,period,parts[0],int(parts[2]),first,last,int(arg("movement","1")))
+                    result=detail(fetch,firm,period,parts[0],int(parts[2]),first,last,int(arg("movement","1")),
+                                  int(arg("wh","-1")),int(arg("lot","0")))
                 else:
                     return self.send({},404)
                 self.send(result)
@@ -104,7 +106,8 @@ def main():
     period=number("Dönem no: ",99)
 
     def fetch(sql,params):
-        if not sql.lstrip().upper().startswith("SELECT "):
+        if (not sql.lstrip().upper().startswith(("SELECT ", "WITH SUMS AS (", "WITH LEDGER AS ("))
+                or re.search(r"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE|GRANT|INTO)\b",sql,re.I)):
             raise ValueError("Sadece okuma sorguları çalıştırılabilir.")
         cn=pyodbc.connect(f"DSN={dsn};Trusted_Connection=yes;ApplicationIntent=ReadOnly;",
                           autocommit=True,readonly=True,timeout=15)

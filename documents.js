@@ -1,7 +1,7 @@
 (()=>{
  const root=document.getElementById('docs'), live=!!root.dataset.live;
  const kinds=new Map(Object.entries({talep:'Talep',alis:'Satınalma siparişi',satis:'Satış siparişi',acik:'Faturalanmamış irsaliye',irsaliye:'İrsaliye',fatura:'Fatura',fis:'Stok fişi'}));
- const cards=new Map(Object.entries({cari:'Cari bakiyeler',kasa:'Kasa bakiyeleri',banka:'Banka bakiyeleri',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
+ const cards=new Map(Object.entries({stok:'Ambar stok bakiyeleri',lot:'LOT bakiyeleri',cari:'Cari bakiyeler',kasa:'Kasa bakiyeleri',banka:'Banka bakiyeleri',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
  if(live)for(const [key,name] of cards)kinds.set(key,name);
  const head=['Belge','Referans','Fiş no','Tarih','Tür kodu','Cari kodu','Durum','Net tutar','Bağlı belge','Satır'];
  const detail=['Malzeme / hizmet','Birim','Miktar','Karşılanan / sevk','İptal','Kalan','Satır neti','Termin','Bağlı belge'];
@@ -10,7 +10,7 @@
  (live?'':'<details><summary>Belge dosyası yükle</summary><p>Her satır bir kalemdir. Türler talep, alis, satis, acik, irsaliye, fatura ve fis. Aynı fişin ilk sekiz alanını her satırda tekrarlayın.</p><pre style="overflow:auto">'+template+'</pre><input id="df" type="file" accept=".txt,.csv,.tsv"></details>')+
  '<div class="flex" style="margin:12px 0">'+(live?'<label>Firma / dönem<select id="dp"><option value="">Seçin</option></select></label>':'')+
  '<label>Liste<select id="dk"></select></label><label>Başlangıç<input id="da" type="date"></label><label>Bitiş<input id="db" type="date"></label>'+
- (live?'<button id="dr" class="primary">Listele</button>':'')+'</div>'+
+ (live?'<label id="whLabel" style="display:none">Ambar<select id="wh"><option value="-1">Tüm ambarlar</option></select></label><button id="dr" class="primary">Listele</button>':'')+'</div>'+
  '<div class="flex">'+(live?'<select id="dfld" aria-label="Arama alanı"><option value="no">Fiş no / referans</option><option value="customer">Cari kodu</option><option value="item">Malzeme / hizmet</option></select>':'')+'<input id="dq" maxlength="120" type="search" placeholder="'+(live?'Ara ve Enter’a bas':'Fiş, cari veya malzeme ara')+'"><select id="ds" aria-label="Belge durumu"></select><button id="dc">Listeyi temizle</button></div>'+
  '<aside id="dm" role="status"></aside><div id="dt" class="scroll"></div><div class="flex"><button id="dprev">Önceki</button><span id="dn"></span><button id="dnext">Sonraki</button></div>'+
  '<dialog aria-labelledby="docHeading" style="width:96%;border:none;border-radius:12px;color:inherit;padding:18px;max-height:94vh"><div class="flex"><h2 id="docHeading"></h2><button id="done">Excel’e aktar</button><button id="closeDoc">Kapat</button></div><p id="docCaption"></p><div id="docMeta"></div><div id="edges"></div><p id="docInfo" role="status"></p><div id="moveBar"></div><div class="scroll"></div><div class="flex" style="margin-top:12px"><button id="backDoc">← Kaynağa dön</button><div><button id="prevDoc">← Önceki</button> <button id="nextDoc">Sonraki →</button></div></div></dialog>';
@@ -18,7 +18,7 @@
  let data=[],view=[],page=0,version=0;
  if(!live)el('dk').add(new Option('Tüm belgeler',''));
  for(const [id,title] of kinds)el('dk').add(new Option(title,id));
- const voucherNames={kasafis:'Kasa fişi',bankafis:'Banka hareketi',carifis:'Cari hareket',muhfis:'Muhasebe fişi'};
+ const voucherNames={lotliste:'Malzeme LOT bakiyeleri',kasafis:'Kasa fişi',bankafis:'Banka hareketi',carifis:'Cari hareket',muhfis:'Muhasebe fişi'};
  for(const [id,label] of Object.entries(voucherNames))kinds.set(id,label);
  function header(d){return [kinds.get(d.kind),String(d.ref),d.no,d.date,d.typ,d.customer,d.status,d.amount,d.links.join(', '),d.lines?.length??d.lineCount]}
  const extra=['Açıklama','Ambar','Birim fiyat','LOT / seri ve miktar'];
@@ -26,7 +26,10 @@
  function download(docs){
   if(docs[0].headers){
    const d=docs[0],sheets=[[kinds.get(d.kind),d.headers,docs.map(x=>x.values)]];
-   if(d.columns)sheets.push([d.voucher?'Fiş satırları':'Hareketler',[d.voucher?'Fiş / hareket':'Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
+   if(live&&['stok','lot','lotliste'].includes(d.kind)){
+    sheets.push(['Seçim',['Firma ve dönem','Başlangıç','Bitiş'],[[el('dp').selectedOptions[0].text,el('da').value,el('db').value]]])
+   }
+   if(d.columns)sheets.push([d.kind==='lotliste'?'LOT listesi':d.voucher?'Fiş satırları':'Hareketler',[d.voucher?'Fiş / hareket':'Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
    excelFile('LOGO-360-'+d.kind,sheets);return
   }
   excelFile('LOGO-360-Belgeler',[['Belgeler',head,docs.map(header)],['Fiş satırları',[...head.slice(0,6),'Sıra',...lineHead(docs[0])],docs.flatMap(d=>d.lines.map((line,i)=>[...header(d).slice(0,6),i+1,...line]))]])
@@ -41,7 +44,7 @@
  let stack=[],ticket=0,loadDoc=async d=>d;
  const labels=['Tarih','Ambar','Cari kodu','Cari adı','Net tutar','Tür kodu'];
  function show(d){
-  const card=!!d.headers;
+  const card=!!d.headers,isLots=d.kind==='lotliste';
   el('docHeading').textContent=kinds.get(d.kind)+' · '+d.no+(card?'':' · '+d.status);
   const caption=live?el('dp').selectedOptions[0].textContent:'Yerel dosya';
   const outside=live&&!card&&(d.date<el('da').value||d.date>el('db').value);
@@ -59,12 +62,12 @@
   if(d.related?.length){
    const title=document.createElement('strong');title.textContent='Bağlı belgeler';panel.append(title);
    for(const link of d.related){
-    const b=document.createElement('button');b.textContent=kinds.get(link.kind)+' · '+link.no+' · '+link.date;
+    const b=document.createElement('button');b.textContent=link.kind==='lotliste'?'LOT bakiyelerini aç':kinds.get(link.kind)+' · '+link.no+' · '+link.date;
     b.onclick=()=>visit(link,stack.concat([{doc:link,group:d.related}]));
     panel.append(b)
    }
   }
-  const note=d.voucher?'Fiş / hareket satırları':card?(d.kind==='cek'||d.kind==='senet'?'Bordro hareketleri · tüm dönem':'Seçilen aralıktaki hareketler'):'Fiş satırları';
+  const note=isLots?'LOT listesi':d.voucher?'Fiş / hareket satırları':card?(d.kind==='cek'||d.kind==='senet'?'Bordro hareketleri · tüm dönem':'Seçilen aralıktaki hareketler'):'Fiş satırları';
   el('docInfo').textContent=note+' · '+d.lines.length+(d.related&&!card&&!d.related.length?' · Bağlı belge bulunamadı.':'');
   const bar=el('moveBar');bar.replaceChildren();
   el('done').textContent='Excel’e aktar';
@@ -79,12 +82,17 @@
    }
    el('docInfo').textContent=note+' · '+d.movementCount+' hareket · Sayfa '+d.movement+' / '+pages+' · Bağlantılar ve hareket çıktısı bu sayfaya aittir.'
   }
+  if(isLots)el('done').textContent='LOT sayfasını Excel’e aktar';
+  if(d.kind==='stok'||d.kind==='lot'){
+   el('docInfo').textContent+=' · Fişe bağlı hareketlerde numaraya tıklayın.';
+   if(d.targets.includes(null))el('docInfo').textContent+=' Bağlantısız hareketler de bakiyeye dahildir.';
+  }
   if(!live&&d.links.length)el('docInfo').textContent+=' · Bağlı belge '+d.links.join(', ');
   const add=table(dialog.querySelector('.scroll'),lineHead(d));
-  let chosen=null;
+  let chosen=null;const targets=d.targets?.filter(Boolean);
   d.lines.forEach((row,i)=>{
    const tr=add(row);
-   if(d.voucher&&row[0]===d.ref){
+   if((d.voucher&&row[0]===d.ref)||(d.ids&&d.ids[i]===stack.at(-1).doc.line)){
     chosen=tr;tr.style.background='#d8f4ea';tr.style.fontWeight='600';
    }
    if(!d.targets?.[i])return;
@@ -93,7 +101,7 @@
    tr.cells[1].replaceChildren(b);tr.className='docRow';
    tr.onclick=()=>{
     stack.at(-1).offset=dialog.querySelector('.scroll').scrollTop;
-    visit(link,[...stack,{doc:link,group:d.targets}])
+    visit(link,[...stack,{doc:link,group:targets}])
    }
   });
   dialog.querySelector('.scroll').scrollLeft=0;
@@ -161,15 +169,19 @@
   function reset(){
    abort?.abort();active=null;clear();
    const k=el('dk').value;
-   const financial=cards.has(k);
+   const financial=cards.has(k),inventory=k==='lot'||k==='stok';
+   el('whLabel').style.display=inventory?'grid':'none';
    el('dfld').hidden=financial;
    el('dq').placeholder=financial?(k==='cek'||k==='senet'?'Portföy, seri no veya banka':'Kod veya açıklama'):'Ara ve Enter’a bas';
    if(financial)el('dm').textContent=explain(k);
-   const states=['talep','alis','satis'].includes(k)?['Açık','Açık miktar yok']:k==='irsaliye'?['Faturalanmamış','Faturalı','Bağlantıyı inceleyin']:[];
+   if(inventory)el('dq').placeholder=k==='lot'?'Malzeme kodu, adı veya LOT':'Malzeme kodu veya adı';
+   const states=inventory?['Bakiyeli','Negatif']:['talep','alis','satis'].includes(k)?['Açık','Açık miktar yok']:k==='irsaliye'?['Faturalanmamış','Faturalı','Bağlantıyı inceleyin']:[];
+   if(k==='lot')states.push('Fiş satırı eksik');
    for(const state of states)el('ds').add(new Option(state,state));
    el('ds').hidden=!states.length;el('dfld').value='no';el('dfld').options[1].disabled=k==='talep'
   }
   function explain(k){
+   if(k==='stok'||k==='lot')return 'Miktarlar ana birimdedir. Önceki bakiye başlangıç gününden önceki hareketlerdir. Son bakiye = önceki + giriş − çıkış. '+(k==='lot'?'LOT hareketleri esas alınır. Fiş satırı eksik sütunu referansı olmayan kayıt sayısıdır.':'LOT izlenen malzemede Hareketler üzerinden LOT bakiyelerini açabilirsiniz.');
    if(k==='kasa'||k==='banka')return 'Önceki bakiye dönem başından başlangıç gününe kadar olan tutardır. Son bakiye önceki bakiye + borç − alacak olarak hesaplanır. Hareketlerden fiş numarasına tıklayın. Tutarlar yerel para birimindedir (TL).';
    if(k==='cari'||k==='hesap')return 'Bakiyeler dönem başından bitiş tarihine kadar borç eksi alacaktır. Hareketler seçili aralıkla sınırlıdır.'+(k==='hesap'?' Pasif ve hareketsiz hesaplar dahildir. Her hesap yalnız doğrudan kendi hareketlerini içerir.':'');
    if(k==='cek'||k==='senet')return 'Tarih aralığı vadeye uygulanır. Durum günceldir. Ayrıntıda dönem içindeki tüm bordro hareketleri gösterilir.';
@@ -181,7 +193,14 @@
    const opt=new Option(r.firm+' / '+r.period+' · '+r.name,r.firm+'/'+r.period);
    opt.dataset.beg=r.beg||'';opt.dataset.finish=r.finish||'';el('dp').add(opt)
   })).catch(()=>el('dm').textContent='Dönemler okunamadı. Oturumu kontrol edin.');
+  el('wh').onchange=reset;
   el('dp').onchange=()=>{
+   const source=el('dp').value;
+   el('wh').replaceChildren(new Option('Tüm ambarlar','-1'));
+   if(source)get('/'+source+'/ambarlar?'+new URLSearchParams({first:el('dp').selectedOptions[0].dataset.beg,last:el('dp').selectedOptions[0].dataset.finish})).then(rows=>{
+    if(source!==el('dp').value)return;
+    el('wh').replaceChildren(new Option('Tüm ambarlar','-1'),...rows.map(r=>new Option(r.nr+' · '+r.title,r.nr)))
+   }).catch(()=>{if(source===el('dp').value)el('dm').textContent='Ambar tanımları alınamadı. Tüm ambarlar listelenebilir.'});
    const opt=el('dp').selectedOptions[0];
    el('da').value=opt.dataset.beg||'';el('db').value=opt.dataset.finish||'';reset()
   };
@@ -190,15 +209,18 @@
   function query(){
    const p=el('dp').value,a=el('da').value,b=el('db').value;
    if(!p||!a||!b||a>b)return null;
-   return '/'+p+'/'+el('dk').value+'?'+new URLSearchParams({first:a,last:b,search:el('dq').value.trim(),field:el('dfld').value,status:el('ds').value})
+   return '/'+p+'/'+el('dk').value+'?'+new URLSearchParams({first:a,last:b,wh:el('wh').value,search:el('dq').value.trim(),field:el('dfld').value,status:el('ds').value})
   }
   function invalidate(){
    abort?.abort();version++;active=null;view=[];page=0;draw();dialog.close();
    el('dm').textContent='Aramak için Enter’a basın veya Listele’yi seçin.'
   }
-  loadDoc=(d,movement)=>get('/'+el('dp').value+'/'+d.kind+'/detail/'+d.ref+'?'+new URLSearchParams({first:el('da').value,last:el('db').value,movement}));
+  loadDoc=(d,movement)=>get('/'+el('dp').value+'/'+d.kind+'/detail/'+d.ref+'?'+new URLSearchParams({first:el('da').value,last:el('db').value,movement,wh:d.wh??-1,lot:d.lot??0}));
   async function request(n){
    const path=query(),previous=active;
+   if(!n&&active?.total>50000&&['stok','lot'].includes(el('dk').value)){
+    el('dm').textContent='50.000 bakiye satırı aşıldı. Excel için ambar, malzeme veya LOT filtresi kullanın.';return
+   }
    if(!path){invalidate();el('dm').textContent='Firma, dönem ve geçerli tarihler seçin.';return}
    abort?.abort();abort=new AbortController();ticket++;
    const current=++version;

@@ -111,6 +111,9 @@ function moneyReport(name,start){
   rows:accounts.map(a=>a.row),note:'Hesabı seçin. Ekstrede bir fişe tıklayarak tüm satırlarını inceleyin.'}
 }
 function statement(account){
+ $('#statement').classList.remove('stock-mode');
+ $('#statement small').textContent='DEMO A · Hesap hareketleri';
+ $('#lotButtons').replaceChildren();
  const dialog=$('#statement'),entries=account.entries;
  $('#accountName').textContent=account.row[0]+' · '+account.row[1];
  $('#summary').textContent='Önceki bakiye '+money(account.row[2])+' · Son bakiye '+money(account.row[5]);
@@ -207,9 +210,11 @@ function render(i){
  tabs.forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
  $('#belgeler').hidden=i!==0;
  $('#finance').hidden=i!==3;
+ $('#stock').hidden=i!==1;
  [...$('#financeKinds').children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===financeIndex)));
  $('.tablewrap').scrollLeft=0;
  $('#excel').disabled=false;
+ if(i===1&&showStock())return;
  if(i){
   const d=i===3?finance[financeIndex]:reports[i-1];
   fill(mainTable,d.head,d.rows,i===1?'lot':i===3?'finance':'auth');
@@ -292,9 +297,89 @@ $('#find').oninput=()=>render(0);
 tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
  if(!selected)return exportDocs(list);
+ if(selected===1&&stockMode<2)return stockExcel();
  const d=selected===3?finance[financeIndex]:reports[selected-1];
  const sheets=[[d.name,d.head,d.rows]];
  if(d.accounts)sheets.push(['Hareketler',['Hesap',...statementHeaders],d.accounts.flatMap(a=>a.entries.map(e=>[a.row[0],...e.row]))]);
  excelFile('LOGO-360-DEMO-'+d.name,sheets)
 });
-render(0);
+
+// Örnek hareketler ana birimde saklanır. Ambar transferinin iki yönü aynı fişe bağlıdır.
+const moves=[
+ ['D01','20 Aralık','Devir',[[1,'01','A01',1190],[2,'01','B04',960],[2,'01','B05',140],[3,'02','C02',525]]],
+ ['I01','24 Aralık','Alış irsaliyesi',[[1,'01','A01',240],[2,'01','B04',140]]],
+ ['I02','25 Aralık','Satış irsaliyesi',[[1,'01','A01',-180],[2,'01','B04',-90]]],
+ ['ST01','27 Aralık','Ambar transferi',[[1,'01','A01',-75],[1,'02','A01',75],[2,'01','B04',-150],[2,'02','B04',150]]],
+ ['ST02','28 Aralık','Sarf fişi',[[3,'02','C02',-45],[4,'02','D01',-45]]],
+ ['ST03','31 Aralık','Sayım fazlası',[[5,'01','E02',12],[6,'01','F03',6]]]
+];
+const inventoryHeads=['Malzeme','Ambar','LOT','Giriş','Çıkış','Bakiye'];
+const movementHeads=['Fiş no','Tarih','İşlem','Giriş','Çıkış','Bakiye'];
+const voucherHeads=['Malzeme','Ambar','LOT','Giriş','Çıkış'];
+const stockViews=[...document.querySelectorAll('#stockKinds button')];
+let stockMode=0,stockRows=[];
+function stockGroups(separate){
+ const groups=new Map();
+ for(const [id,day,type,parts] of moves){
+  for(const [n,w,l,q] of parts){
+   const key=[n,w,separate?l:''].join('/');
+   if(!groups.has(key))groups.set(key,{n,w,lot:separate?l:'',qty:0,plus:0,minus:0,events:[],lots:new Set()});
+   const a=groups.get(key);
+   a.lots.add(l);a.qty+=q;a.plus+=Math.max(q,0);a.minus+=Math.max(-q,0);
+   const row=['DEMO-'+id,day,type,Math.max(q,0),Math.max(-q,0),a.qty];
+   const lines=parts.map(([m,wh,lot,amt])=>['DEMO-M0'+m,wh,'LOT-'+lot,Math.max(amt,0),Math.max(-amt,0)]);
+   a.events.push({row,lines})
+  }
+ }
+ return [...groups.values()].map(a=>({...a,row:['DEMO-M0'+a.n,a.w,a.lot?'LOT-'+a.lot:a.lots.size+' LOT',a.plus,a.minus,a.qty]}))
+}
+const stocks=[stockGroups(false),stockGroups(true)];
+function showStock(){
+ stockViews.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===stockMode)));
+ $('#stockControls').hidden=stockMode===2;
+ if(stockMode===2)return false;
+ const q=norm($('#material').value.trim()),w=$('#warehouse').value;
+ stockRows=stocks[stockMode].filter(a=>(!w||a.w===w)&&norm([a.row[0],products[a.n][0],...[...a.lots].map(l=>'LOT-'+l)].join(' ')).includes(q));
+ fill(mainTable,inventoryHeads,stockRows.map(a=>a.row),'lines');
+ [...mainTable.tBodies[0].rows].forEach((tr,i)=>linkRow(tr,()=>showMoves(stockRows[i])));
+ $('#excel').disabled=!stockRows.length;
+ $('.note').textContent=stockRows.length?'Miktarlar adet cinsindedir. Malzeme kodunu seçerek LOT hareketlerini ve kaynak fişleri inceleyin.':'Eşleşen kayıt bulunamadı.';
+ return true
+}
+function showMoves(a){
+ const dlg=$('#statement'),entries=a.events;
+ dlg.classList.add('stock-mode');
+ $('#statement small').textContent='DEMO A · Malzeme hareketleri';
+ $('#accountName').textContent=a.row[0]+' · '+products[a.n][0]+' · Ambar '+a.w;
+ $('#summary').textContent='Giriş '+a.plus+' · Çıkış '+a.minus+' · Bakiye '+a.qty+' adet';
+ const controls=$('#lotButtons');controls.replaceChildren();
+ for(const set of stocks){
+  for(const group of set.filter(x=>x.n===a.n&&x.w===a.w)){
+   const btn=document.createElement('button');
+   btn.textContent=group.lot?'LOT-'+group.lot+' · '+group.qty:'Tüm LOT’lar';
+   btn.setAttribute('aria-pressed',String(group===a));btn.onclick=()=>showMoves(group);controls.append(btn)
+  }
+ }
+ fill($('#activity'),movementHeads,entries.map(e=>e.row),'lines');
+ const rows=[...$('#activity tbody').rows];
+ function choose(i){
+  const {row,lines}=entries[i];
+  rows.forEach((tr,j)=>tr.querySelector('button').setAttribute('aria-pressed',String(i===j)));
+  $('#receiptName').textContent=row[0]+' · '+row[2]+' · '+row[1];
+  fill($('#entries'),voucherHeads,lines,'lines');
+  lines.forEach((line,j)=>$('#entries tbody').rows[j].classList.toggle('selected',line[0]===a.row[0]&&line[1]===a.w&&(!a.lot||line[2]===a.row[2])));
+  $('#explanation').textContent='Hareket sonrası bakiye '+row[5]+' adet';
+  $('#place').textContent=(i+1)+' / '+entries.length;
+  $('#earlier').disabled=i===0;$('#later').disabled=i===entries.length-1;
+  $('#earlier').onclick=()=>choose(i-1);$('#later').onclick=()=>choose(i+1);
+  $('#toExcel').onclick=()=>excelFile(row[0],[['Hareket',[...inventoryHeads.slice(0,3),...movementHeads],[[...a.row.slice(0,3),...row]]],['Fiş satırları',voucherHeads,lines]])
+ }
+ rows.forEach((tr,i)=>linkRow(tr,()=>choose(i)));
+ choose(entries.length-1);if(!dlg.open)dlg.showModal();dlg.scrollTop=0
+}
+function stockExcel(){
+ excelFile('LOGO-360-DEMO-Stok',[['Bakiyeler',inventoryHeads,stockRows.map(a=>a.row)],['Hareketler',[...inventoryHeads.slice(0,3),...movementHeads],stockRows.flatMap(a=>a.events.map(e=>[...a.row.slice(0,3),...e.row]))]])
+}
+stockViews.forEach((b,i)=>b.onclick=()=>{stockMode=i;render(1)});
+$('#warehouse').onchange=$('#material').oninput=()=>render(1);
+render(new URLSearchParams(location.search).get('liste')==='stok'?1:0);
