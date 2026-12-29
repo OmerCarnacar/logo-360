@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#f6f9ff">
 <title>LOGO 360 — Logo Tiger için dönem devri kontrolü</title>
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="site.css?v=2">
 <script src="xlsx.js" defer></script>
-<script src="site.js" defer></script>
+<script src="site.js?v=2" defer></script>
 </head>
 <body id="basla">
 <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
@@ -48,14 +48,29 @@
 <div class="title"><h2>Kontrol sonuçları</h2><div class="period">DEMO A <svg><use href="#next"/></svg> DEMO B</div></div>
 <div class="tools">
 <div class="tabs" role="group" aria-label="Kontrol türü">
-<button aria-pressed="true"><svg><use href="#box"/></svg>Stok ve LOT</button>
-<button aria-pressed="false"><svg><use href="#doc"/></svg>Siparişler</button>
+<button aria-pressed="true"><svg><use href="#doc"/></svg>Belgeler</button>
+<button aria-pressed="false"><svg><use href="#box"/></svg>Stok ve LOT</button>
 <button aria-pressed="false"><svg><use href="#shield"/></svg>Yetkiler</button>
 </div>
 <button id="excel"><svg><use href="#sheet"/></svg>Excel’e aktar</button>
 </div>
+<div id="belgeler">
+<div id="kinds" role="group" aria-label="Belge türü"></div>
+<div class="searchline"><label>Fiş bul <input type="search" id="find" placeholder="Fiş no, cari, malzeme veya LOT" autocomplete="off"></label><span id="count" role="status"></span></div>
+</div>
 <div class="tablewrap" tabindex="0" aria-label="Örnek kontrol sonuçları"><table><thead></thead><tbody></tbody></table></div>
 <p class="note" aria-live="polite"></p>
+<dialog id="receipt" aria-labelledby="number">
+<div class="dhead"><div><div id="type"></div><h2 id="number"></h2></div><button id="close" aria-label="Fişi kapat">×</button></div>
+<div class="detail">
+<dl id="meta"></dl>
+<h3>Fiş satırları</h3>
+<div class="tablewrap" tabindex="0" aria-label="Fiş satırları"><table><thead></thead><tbody></tbody></table></div>
+<div id="total"></div><div id="related"></div>
+<p id="tip"></p>
+</div>
+<div class="dfoot"><div><button id="prev">← Önceki</button><span id="pos"></span><button id="nextDoc">Sonraki →</button></div><button id="single"><svg><use href="#sheet"/></svg>Fişi Excel’e aktar</button></div>
+</dialog>
 <noscript>Demo için JavaScript’i etkinleştirin. Paketi indirmek için yukarıdaki bağlantıyı kullanabilirsiniz.</noscript>
 </div>
 </div>
