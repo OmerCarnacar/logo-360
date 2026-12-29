@@ -1,0 +1,10 @@
+*
+!/.gitignore
+!/README.md
+!/RELEASE.md
+!/index.html
+!/documents.js
+!/plans.js
+!/xlsx.js
+!/documents.py
+!/devir.py

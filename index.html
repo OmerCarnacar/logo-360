@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Devir Kontrol</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#17384b;font:15px/1.55 "Segoe UI",Arial,sans-serif}main{max-width:1360px;margin:auto;padding:22px}
+header,section,article{background:white;border:1px solid #d4e2e8;border-radius:15px;padding:20px;margin-bottom:15px}
+header{background:#10344b;color:white;padding:24px 28px;border:0}header small{color:#8be4d6;font-weight:650;letter-spacing:2px}
+.flex{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}h1{font-size:30px;letter-spacing:-.8px;margin:6px 0}h2{font-size:18px;margin:0}p{margin:6px 0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}article strong{display:block;font-size:26px}article:first-child{border-left:5px solid #b14a30}article:last-child{border-left:5px solid #087869}
+input,select,button{padding:9px 12px;border:1px solid #c4d4df;border-radius:8px;background:white;color:#17384b;font:inherit;max-width:100%}button,summary{cursor:pointer;font-weight:600}button:hover,.primary{background:#00736e;color:white;border-color:#00736e}button:disabled{opacity:.45;cursor:default}
+aside{padding:12px 16px;margin:12px 0;background:#e7f5f0;border-left:4px solid #00736e}aside.error{background:#ffeadc;border-color:#a23822}
+small,footer{color:#536c7a}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:12px 0;font-size:14px}th,td{text-align:left;white-space:nowrap;border-bottom:1px solid #e2ebef;padding:10px}
+td:last-child{min-width:230px;white-space:normal}th{background:#143951;color:white;position:sticky;top:0}tr:nth-child(even){background:#f4f8fa}
+.scroll{overflow:auto;max-height:58vh}b{color:#973821}.ok{color:#077665}label{display:grid;gap:4px}
+@media(max-width:740px){main{padding:8px}.cards{grid-template-columns:1fr 1fr;gap:5px}article,section,header{padding:12px}h1{font-size:24px}}
+@media print{.tools,details,button,footer{display:none!important}header{color:#15374b;background:white}.scroll{max-height:none;overflow:visible}table{font-size:9pt}td,th{white-space:normal;padding:4px}td:last-child{min-width:0}tr{break-inside:avoid}main,section{padding:0}}
+</style></head>
+<body><main>
+<header class="flex"><div><small>DEVİR KONTROL &nbsp; · &nbsp; v1.0.0</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
+<section><div class="flex"><h2>Firma, dönem ve aşamalar</h2><select id="pick" aria-label="Plan"><option value="">Yeni tanım</option></select><button id="save">Planları kaydet</button><label>Plan ekle<input id="restore" type="file" accept=".json"></label></div>
+<p>Başlarken kendi tanımınızı ekleyin. Plan değişince ekrandaki raporlar temizlenir. Kapatmadan önce planlarınızı dosyaya kaydedin.</p>
+<div class="flex"><label>Firma<input id="company" placeholder="DEMO" maxlength="120"></label><label>Kapanış dönemi<input id="closing" placeholder="DEMO A" maxlength="120"></label><label>Açılış dönemi<input id="opening" placeholder="DEMO B" maxlength="120"></label>
+<button id="create" class="primary">Tanım ekle</button><button id="edit">Güncelle</button><button id="remove">Sil</button></div>
+<hr style="border:1px solid #eef3f6;margin:16px 0"><div class="flex"><input id="newStep" maxlength="120" placeholder="Aşama adı"><button id="stepAdd">Aşama ekle</button><span id="progress"></span></div><div id="steps"></div></section>
+<section id="docs"></section>
+<div class="cards"><article>Kontrol bekleyen<strong id="problems"></strong></article><article>Stok ve lot farkı<strong id="stock"></strong></article><article>Yetki incelemesi<strong id="rights"></strong></article><article>Eşleşen<strong id="ok"></strong></article></div>
+<section>
+<div class="flex"><h2 id="source">Karşılaştırma</h2><button id="reset">Karşılaştırmayı temizle</button></div>
+<aside id="msg" role="status">Önce stok ve lot farklarını inceleyin. Yetki satırlarında firma, genel ambar, giriş ve çıkış sırasını izleyin. Veriler bu tarayıcıda işlenir.</aside>
+<details><summary>Kendi kapanış ve açılış dosyalarımı karşılaştır</summary>
+<p>İki UTF-8 dosyası seçin. Ayraç noktalı virgül veya sekme olmalıdır. Başlık aşağıdaki biçimdedir. Kod ve lot alanlarını metin olarak saklayın. Binlik ayırıcı kullanmayın.</p>
+<pre style="overflow:auto">tur;kod;ambar;lot;birim;deger</pre>
+<p>Diğer türler BANKA, KASA ve GRUP. Yetkide + açık, - kapalı, o tanımsız, g grup veya varsayılan, ? kayıt yok. Aynı sayısal anahtarın parçaları toplanır. Aktarımda kod, birim, ambar veya lot değişmişse iki ayrı satır görünür.</p>
+<div class="flex"><label>Kapanış<input id="a" type="file" accept=".csv,.txt,.tsv"></label><label>Açılış<input id="b" type="file" accept=".csv,.txt,.tsv"></label><button id="check" class="primary">Karşılaştır</button></div></details></section>
+<section><div class="flex tools"><select id="cat" aria-label="Kayıt türü"></select><select id="status" aria-label="Sonuç"><option value="risk">İncelenecekler</option><option value="all">Tümü</option><option value="ok">Eşleşenler</option></select><input id="q" type="search" placeholder="Kod, ambar veya lot ara"><button id="export">Excel’e aktar</button></div>
+<div class="scroll"><table><thead><tr><th>Tür</th><th>Kod</th><th>Ambar</th><th>LOT</th><th>Birim</th><th>Kapanış</th><th>Açılış</th><th>Fark</th><th>Sonuç</th><th>Kontrol adımı</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="flex"><span id="count"></span><div><button id="prev">Önceki</button> <button id="next">Sonraki</button></div></div></section>
+<footer>Bağımsız, ücretsiz kontrol aracı · Fark = açılış − kapanış. Fark veya tek yönlü izin tek başına hata kanıtı değildir. Bu araç Logo kayıtlarını değiştirmez.</footer>
+</main><script>
+'use strict';
+const embedded=null;
+const embeddedDocs=null;
+let revision=0;
+const $=s=>document.getElementById(s),kinds=['STOK','LOT','CARI','BANKA','KASA','KULLANICI','GRUP'];
+const auth=t=>t==='KULLANICI'||t==='GRUP';
+let all=[],filtered=[],start=0;
+function parse(s){
+ const lines=s.replace(/^\uFEFF/,'').trim().split(/\r?\n/),sep=lines[0].includes('\t')?'\t':';';
+ if(lines.shift().trim().toLowerCase().split(sep).join(';')!=='tur;kod;ambar;lot;birim;deger')throw Error('Başlık veya ayraç farklı. Örnek şablonu kullanın.');
+ if(!lines.length)throw Error('Dosyada veri yok.');
+ return lines.map((line,i)=>{
+  const r=line.split(sep).map(v=>v.trim()),[t,c,w,l,b,x]=r;
+  if(r.length!==6||!kinds.includes(t)||!c||!x||line.includes('"')||((auth(t)||t==='STOK'||t==='LOT')&&!w)||(t==='LOT'&&!l)||(!auth(t)&&!b))throw Error((i+2)+'. satırda alanları kontrol edin.');
+  if(auth(t)){if(!/^[+og?-]{4}$/.test(x))throw Error((i+2)+'. satırda dört yetki işareti bekleniyor.')}
+  else{if(!/^[+-]?\d+([.,]\d+)?$/.test(x)||!Number.isFinite(Number(x.replace(',','.'))))throw Error((i+2)+'. satırda sayı bekleniyor.');r[5]=Number(x.replace(',','.'))}
+  return r
+ })
+}
+function compare(a,b){
+ const map=new Map();
+ for(const [side,rows] of [a,b].entries())for(const r of rows){
+  const key=JSON.stringify(r.slice(0,5)),v=map.get(key)||[...r.slice(0,5),null,null];
+  if(auth(r[0])){if(v[side+5]!==null)throw Error('Aynı hesaba ve ambara ait birden fazla yetki satırı var.');v[side+5]=r[5]}
+  else v[side+5]=(v[side+5]??0)+r[5];
+  map.set(key,v)
+ }
+ return Array.from(map.values(),v=>{
+  const [t,c,w,l,u,x,y]=v,rs=auth(t),delta=rs?null:Math.round(((y??0)-(x??0))*1e6)/1e6;
+  const issues=[];
+  if(x===null)issues.push('Yalnız açılış');else if(y===null)issues.push('Açılışta yok');
+  else if(rs?x!==y:delta!==0)issues.push(rs?'Yetki değişti':'Fark var');
+  if(rs&&y){
+   if(y[0]==='-'&&y.slice(1).includes('+'))issues.push('Firma kapalı');
+   if(y[1]!=='+'&&y.slice(2).includes('+'))issues.push('Genel izin belirsiz veya kapalı');
+   if(y[2]!==y[3]&&y.slice(2).includes('+'))issues.push('Tek yön');
+   if(y[0]!=='+'&&y.slice(1).includes('+')&&y[0]!=='-')issues.push('Firma iznini doğrulayın');
+   if(y[1]==='+'&&!y.slice(2).includes('+'))issues.push('Yönleri doğrulayın');
+  }
+  if((t==='STOK'||t==='LOT')&&(x<0||y<0))issues.push('Negatif bakiye');
+  const todo=!issues.length?'—':rs?'Görev, grup ve ambar onayını doğrulayın.':t==='LOT'?'Parti etiketi ve lot açılışını karşılaştırın.':t==='STOK'?'Ambarı, birimi ve devir fişini doğrulayın.':'Hesap ekstresini ve açılış fişini kontrol edin.';
+  return [...v,delta,issues.join(' · ')||'Eşleşti',todo]
+ })
+}
+function load(a,b,label){
+ const result=compare(a,b);all=result;const risk=all.filter(v=>v[8]!=='Eşleşti');$('source').textContent=label;
+ $('problems').textContent=risk.length;$('ok').textContent=all.length-risk.length;
+ $('stock').textContent=risk.filter(v=>['STOK','LOT'].includes(v[0])).length;$('rights').textContent=risk.filter(v=>auth(v[0])).length;
+ $('cat').replaceChildren(new Option('Tüm türler',''),...[...new Set(all.map(v=>v[0]))].map(t=>new Option(t,t)));
+ $('status').value='risk';$('q').value='';$('msg').className='';$('msg').textContent=''+all.length+' anahtar karşılaştırıldı. Yetki sırası firma / genel ambar / giriş / çıkış. Eşleşen stok toplamının içindeki lot farklarını da kontrol edin.';filter()
+}
+function filter(){
+ const q=$('q').value.toUpperCase().trim(),s=$('status').value;
+ filtered=all.filter(v=>(!$('cat').value||v[0]===$('cat').value)&&(s==='all'||(s==='ok')===(v[8]==='Eşleşti'))&&v.join(' ').toUpperCase().includes(q));start=0;draw()
+}
+const fmt=x=>typeof x==='number'?x.toLocaleString('tr-TR',{maximumFractionDigits:6}):x??'—';
+function draw(){
+ $('list').replaceChildren();
+ for(const row of filtered.slice(start,start+80)){const tr=$('list').insertRow();row.forEach((v,i)=>{const td=tr.insertCell();td.textContent=fmt(v);if(i===8){td.style.fontWeight='bold';td.style.color=v==='Eşleşti'?'#00736e':'#a3391f'}})}
+ $('count').textContent=(filtered.length?start+1:0)+'–'+Math.min(start+80,filtered.length)+' / '+filtered.length+' · Yazdırma yalnız bu sayfayı içerir.';
+ $('prev').disabled=!start;$('next').disabled=start+80>=filtered.length;$('list').closest('.scroll').scrollTop=0
+}
+$('prev').onclick=()=>{start-=80;draw()};$('next').onclick=()=>{start+=80;draw()};
+$('q').oninput=$('status').onchange=$('cat').onchange=filter;
+$('print').onclick=()=>window.print();
+$('check').onclick=async()=>{
+ const r=++revision;try{if(!$('a').files.length||!$('b').files.length)throw Error('İki dosyayı da seçin.');
+ const rows=await Promise.all(['a','b'].map(async id=>parse(await $(id).files[0].text())));if(r!==revision)return;load(...rows,'Yerel dosya karşılaştırması')}
+ catch(e){$('msg').className='error';$('msg').textContent=e.message+' Önceki sonuçlar korunuyor.'}
+};
+$('export').onclick=()=>excelFile('Devir',[['Karşılaştırma',['Tür','Kod','Ambar','LOT','Birim','Kapanış','Açılış','Fark','Sonuç','Kontrol'],filtered]]);
+$('reset').onclick=()=>{revision++;$('a').value=$('b').value='';load([],[],'Kapanış ve açılış dosyalarını seçin')};
+if(embedded)load(embedded[0],embedded[1],'DEMO · Yerel SQL karşılaştırması');else $('reset').click()
+</script><script src="xlsx.js"></script><script src="plans.js"></script><script src="documents.js"></script></body></html>
