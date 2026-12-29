@@ -2,7 +2,7 @@
  const root=document.getElementById('docs'), live=!!root.dataset.live;
  const kinds=new Map(Object.entries({talep:'Talep',alis:'Satınalma siparişi',satis:'Satış siparişi',acik:'Faturalanmamış irsaliye',irsaliye:'İrsaliye',fatura:'Fatura',fis:'Stok fişi'}));
  const production={uretim:'Üretim emirleri',hizli:'Hızlı üretim',giris:'Üretimden giriş fişleri',sarf:'Sarf fişleri',fire:'Fire fişleri'};
- const cards=new Map(Object.entries({...production,stok:'Ambar stok bakiyeleri',lot:'LOT bakiyeleri',cari:'Cari bakiyeler',kasa:'Kasa bakiyeleri',banka:'Banka bakiyeleri',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
+ const cards=new Map(Object.entries({iz:'LOT izlenebilirliği',...production,stok:'Ambar stok bakiyeleri',lot:'LOT bakiyeleri',cari:'Cari bakiyeler',kasa:'Kasa bakiyeleri',banka:'Banka bakiyeleri',cek:'Çekler',senet:'Senetler',hesap:'Hesap planı',hizmet:'Hizmet kartları'}));
  if(live)for(const [key,name] of cards)kinds.set(key,name);
  const head=['Belge','Referans','Fiş no','Tarih','Tür kodu','Cari kodu','Durum','Net tutar','Bağlı belge','Satır'];
  const detail=['Malzeme / hizmet','Birim','Miktar','Karşılanan / sevk','İptal','Kalan','Satır neti','Termin','Bağlı belge'];
@@ -27,10 +27,10 @@
  function download(docs){
   if(docs[0].headers){
    const d=docs[0],sheets=[[kinds.get(d.kind),d.headers,docs.map(x=>x.values)]];
-   if(live&&(['stok','lot','lotliste'].includes(d.kind)||production[d.kind])){
+   if(live&&(['stok','lot','lotliste','iz'].includes(d.kind)||production[d.kind])){
     sheets.push(['Seçim',['Firma ve dönem','Başlangıç','Bitiş'],[[el('dp').selectedOptions[0].text,el('da').value,el('db').value]]])
    }
-   if(d.columns)sheets.push([d.kind==='lotliste'?'LOT listesi':d.voucher?'Fiş satırları':'Hareketler',[production[d.kind]?d.headers[0]:d.voucher?'Fiş / hareket':'Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
+   if(d.columns)sheets.push([d.kind==='lotliste'?'LOT listesi':d.voucher?'Fiş satırları':'Hareketler',[d.kind==='iz'?'Başlangıç LOT’u':production[d.kind]?d.headers[0]:d.voucher?'Fiş / hareket':'Kod',...d.columns],d.lines.map(r=>[d.no,...r])]);
    excelFile('LOGO-360-'+d.kind,sheets);return
   }
   excelFile('LOGO-360-Belgeler',[['Belgeler',head,docs.map(header)],['Fiş satırları',[...head.slice(0,6),'Sıra',...lineHead(docs[0])],docs.flatMap(d=>d.lines.map((line,i)=>[...header(d).slice(0,6),i+1,...line]))]])
@@ -43,6 +43,42 @@
   return row=>{const tr=body.insertRow();for(const v of row)tr.insertCell().textContent=typeof v==='number'?v.toLocaleString('tr-TR',{maximumFractionDigits:6}):v??'—';return tr}
  }
  let stack=[],ticket=0,loadDoc=async d=>d;
+ function traceControls(d,panel){
+  const frame=stack.at(-1);
+  const filters=[['Tümü',null],['Geri · Sarf ve fire',['Sarf','Fire']],['İleri · Mamuller',['Mamul','Sonraki sarf']],['Satış ve sevk',['Satış','Sevk','Kontrol','Olası satış','Olası sevk']],['İadeler',['İade','İade irsaliyesi']]];
+  const bar=document.createElement('div');bar.className='flex';panel.append(bar);
+  const search=document.createElement('input');search.type='search';
+  search.placeholder='Emir, müşteri, fatura veya LOT';search.value=frame.q||'';
+  search.setAttribute('aria-label','İzleme sonuçlarında ara');
+  const apply=document.createElement('button');apply.textContent='Filtrele';
+  apply.onclick=()=>{frame.q=search.value.trim();frame.tracePage=0;frame.filter=0;frame.offset=0;show(d)};
+  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply.click()}};
+  const reset=document.createElement('button');reset.textContent='Temizle';reset.onclick=()=>{search.value='';apply.click()};
+  const all=d.lines.map((_,i)=>i).filter(i=>!frame.q||norm(d.lines[i].join(' ')).includes(norm(frame.q)));
+  const selected=frame.filter??0;
+  let indices=all;
+  for(const [j,[title,types]] of filters.entries()){
+   const hits=types?all.filter(i=>types.includes(d.lines[i][0])):all;
+   if(j===selected)indices=hits;
+   const b=document.createElement('button');b.textContent=title+' ('+hits.length+')';
+   b.disabled=!hits.length;b.className=j===selected?'primary':'';
+   b.setAttribute('aria-pressed',String(j===selected));
+   b.onclick=()=>{frame.filter=j;frame.tracePage=0;frame.offset=0;show(d)};
+   bar.append(b)
+  }
+  bar.append(search,apply);if(frame.q)bar.append(reset);
+  const page=Math.min(frame.tracePage||0,Math.max(0,Math.ceil(indices.length/200)-1));
+  if(indices.length>200)for(const n of [-1,1]){
+   const b=document.createElement('button');b.textContent=n<0?'← Önceki 200':'Sonraki 200 →';
+   b.disabled=page+n<0||(page+n)*200>=indices.length;
+   b.onclick=()=>{frame.tracePage=page+n;frame.offset=0;show(d)};bar.append(b)
+  }
+  el('docInfo').textContent='Tüm dönem ve ambarlar · Aynı emir, bire bir hammadde dağılımını kanıtlamaz. Bağlantı sütununu kontrol edin. Sonraki aşama için LOT’a tıklayın. '+(indices.length>200?'Sayfa '+(page+1)+' / '+Math.ceil(indices.length/200):'');
+  el('done').disabled=!indices.length;
+  el('done').textContent='Seçili görünümü Excel’e aktar';
+  el('done').onclick=()=>download([{...d,lines:indices.map(i=>d.lines[i])}]);
+  return new Set(indices.slice(page*200,page*200+200))
+ }
  const labels=['Tarih','Ambar','Cari kodu','Cari adı','Net tutar','Tür kodu'];
  function show(d){
   const card=!!d.headers,isLots=d.kind==='lotliste';
@@ -60,6 +96,16 @@
    pair.append(label,v);meta.append(pair)
   });
   const panel=el('edges');panel.replaceChildren();
+  if(d.trace?.length){
+   const select=document.createElement('select');select.setAttribute('aria-label','İzlenecek LOT');
+   d.trace.forEach((v,i)=>select.add(new Option(v.no,i)));
+   const b=document.createElement('button');b.className='primary';b.textContent='LOT’u ileri ve geri izle';
+   b.onclick=()=>{const link=d.trace[select.selectedIndex];visit(link,[...stack,{doc:link,group:d.trace}])};
+   const previous=stack.at(-2)?.doc;
+   const match=d.trace.findIndex(v=>previous?.kind==='iz'&&previous.ref===v.ref);
+   if(match>=0)select.selectedIndex=match;
+   if(d.trace.length>1)panel.append(select);panel.append(b)
+  }
   if(d.related?.length){
    const title=document.createElement('strong');title.textContent='Bağlı belgeler';panel.append(title);
    for(const link of d.related){
@@ -71,7 +117,7 @@
   const note=production[d.kind]?(d.targetCol===1?'Seçili dönemdeki tüm gerçekleşen satırlar · Fiş numarasıyla açın':'Fişin tüm satırları · LOT koduyla seçili tarih aralığındaki hareketleri açın'):isLots?'LOT listesi':d.voucher?'Fiş / hareket satırları':card?(d.kind==='cek'||d.kind==='senet'?'Bordro hareketleri · tüm dönem':'Seçilen aralıktaki hareketler'):'Fiş satırları';
   el('docInfo').textContent=note+' · '+d.lines.length+(d.related&&!card&&!d.related.length?' · Bağlı belge bulunamadı.':'');
   const bar=el('moveBar');bar.replaceChildren();
-  el('done').textContent='Excel’e aktar';
+  el('done').disabled=false;el('done').textContent='Excel’e aktar';
   if(d.movementCount>200){
    el('done').textContent='Bu hareket sayfasını Excel’e aktar';
    const pages=Math.ceil(d.movementCount/200);
@@ -90,9 +136,26 @@
   }
   if(!live&&d.links.length)el('docInfo').textContent+=' · Bağlı belge '+d.links.join(', ');
   const add=table(dialog.querySelector('.scroll'),lineHead(d));
+  el('done').onclick=()=>download([d]);
+  const visible=d.traceLinks?traceControls(d,panel):null;
   let chosen=null;const targets=d.targets?.filter(Boolean);
   d.lines.forEach((row,i)=>{
+   if(visible&&!visible.has(i))return;
    const tr=add(row);
+   if(visible){
+    for(const [col,link] of Object.entries(d.traceLinks[i])){
+     const btn=document.createElement('button');btn.textContent=link.no;btn.title=kinds.get(link.kind);
+     btn.onclick=()=>{
+      stack.at(-1).offset=dialog.querySelector('.scroll').scrollTop;
+      const group=d.traceLinks.map(m=>m[col]).filter(Boolean);
+      visit(link,[...stack,{doc:link,group}])
+     };
+     tr.cells[col].replaceChildren(btn)
+    }
+    if(row[1]===d.no)tr.style.background='#e5f6f1';
+    if(row[0].startsWith('Olası')||row[0]==='Kontrol')tr.style.background='#fff0ce';
+    return
+   }
    if((d.voucher&&row[0]===d.ref)||(d.ids&&d.ids[i]===stack.at(-1).doc.line)||(production[d.kind]&&row[9]===stack.at(-1).doc.stockLine)){
     chosen=tr;tr.style.background='#d8f4ea';tr.style.fontWeight='600';
    }
@@ -109,7 +172,6 @@
   const {group,doc}=stack.at(-1),index=group.indexOf(doc);
   el('backDoc').hidden=stack.length===1;
   el('prevDoc').disabled=index<=0;el('nextDoc').disabled=index<0||index>=group.length-1;
-  el('done').onclick=()=>download([d]);
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
   const scroller=dialog.querySelector('.scroll');
@@ -138,7 +200,7 @@
  function draw(){
   const add=table(el('dt'),['Ayrıntı',...(view[0]?.headers||head)]);
   for(const d of view.slice(page,page+60)){
-   const btn=document.createElement('button');btn.textContent=d.headers?'Hareketler':'Satırlar';btn.onclick=()=>openDoc(d);
+   const btn=document.createElement('button');btn.textContent=d.kind==='iz'?'İleri / geri izle':d.headers?'Hareketler':'Satırlar';btn.onclick=()=>openDoc(d);
    const tr=add(['',...(d.values||header(d))]);tr.cells[0].append(btn);tr.className='docRow';tr.onclick=e=>{if(!e.target.closest('button'))openDoc(d)}
   }
   el('dn').textContent=(view.length?page+1:0)+'–'+Math.min(page+60,view.length)+' / '+view.length+' kayıt';
@@ -171,11 +233,14 @@
    abort?.abort();active=null;clear();
    const k=el('dk').value;
    const financial=cards.has(k),inventory=k==='lot'||k==='stok';
-   el('whLabel').style.display=inventory||production[k]?'grid':'none';
-   el('dfld').hidden=financial;
+   el('whLabel').style.display=inventory||production[k]||k==='iz'?'grid':'none';
+   el('dfld').hidden=financial&&k!=='iz';
+   const fields=k==='iz'?[['LOT kodu','no'],['Malzeme','item'],['Satış faturası','invoice'],['Müşteri','customer']]:[['Fiş no / referans','no'],['Cari kodu','customer'],['Malzeme / hizmet','item']];
+   el('dfld').replaceChildren(...fields.map(([label,v])=>new Option(label,v)));
    el('dq').placeholder=financial?(k==='cek'||k==='senet'?'Portföy, seri no veya banka':'Kod veya açıklama'):'Ara ve Enter’a bas';
    if(financial)el('dm').textContent=explain(k);
    if(inventory)el('dq').placeholder=k==='lot'?'Malzeme kodu, adı veya LOT':'Malzeme kodu veya adı';
+   if(k==='iz')el('dq').placeholder='Ara veya son satışları listele';
    if(production[k])el('dq').placeholder='Emir, fiş, malzeme veya LOT';
    const states=inventory?['Bakiyeli','Negatif']:['talep','alis','satis'].includes(k)?['Açık','Açık miktar yok']:k==='irsaliye'?['Faturalanmamış','Faturalı','Bağlantıyı inceleyin']:[];
    if(k==='lot')states.push('Fiş satırı eksik');
@@ -183,6 +248,7 @@
    el('ds').hidden=!states.length;el('dfld').value='no';el('dfld').options[1].disabled=k==='talep'
   }
   function explain(k){
+   if(k==='iz')return 'Arama boşsa son 30 satış faturasının LOT’ları gelir. Tarih ve ambar listeyi sınırlar. Ayrıntı tüm dönemi ve ambarları kapsar. Faturadan hammaddeye veya sarftan müşteriye geçmek için LOT seçin.';
    if(production[k])return 'Tarih filtresi '+(k==='uretim'||k==='hizli'?'emir':'fiş')+' tarihine uygulanır. Ambar ve arama filtreleri listeyi daraltır. Ayrıntıda tüm gerçekleşen satırlar ana birimde gösterilir. Plan ve iptal fişleri hariçtir.';
    if(k==='stok'||k==='lot')return 'Miktarlar ana birimdedir. Önceki bakiye başlangıç gününden önceki hareketlerdir. Son bakiye = önceki + giriş − çıkış. '+(k==='lot'?'LOT hareketleri esas alınır. Fiş satırı eksik sütunu referansı olmayan kayıt sayısıdır.':'LOT izlenen malzemede Hareketler üzerinden LOT bakiyelerini açabilirsiniz.');
    if(k==='kasa'||k==='banka')return 'Önceki bakiye dönem başından başlangıç gününe kadar olan tutardır. Son bakiye önceki bakiye + borç − alacak olarak hesaplanır. Hareketlerden fiş numarasına tıklayın. Tutarlar yerel para birimindedir (TL).';
@@ -221,7 +287,7 @@
   loadDoc=(d,movement)=>get('/'+el('dp').value+'/'+d.kind+'/detail/'+d.ref+'?'+new URLSearchParams({first:el('da').value,last:el('db').value,movement,wh:d.wh??-1,lot:d.lot??0}));
   async function request(n){
    const path=query(),previous=active;
-   if(!n&&active?.total>50000&&(['stok','lot'].includes(el('dk').value)||production[el('dk').value])){
+   if(!n&&active?.total>50000&&(['stok','lot','iz'].includes(el('dk').value)||production[el('dk').value])){
     el('dm').textContent='50.000 kayıt aşıldı. Excel için ambar, malzeme veya LOT filtresi kullanın.';return
    }
    if(!path){invalidate();el('dm').textContent='Firma, dönem ve geçerli tarihler seçin.';return}

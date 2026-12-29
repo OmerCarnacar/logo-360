@@ -212,9 +212,11 @@ function render(i){
  $('#finance').hidden=i!==3;
  $('#stock').hidden=i!==1;
  $('#production').hidden=i!==4;
+ $('#traceDemo').hidden=i!==5;
  [...$('#financeKinds').children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===financeIndex)));
  $('.tablewrap').scrollLeft=0;
  $('#excel').disabled=false;
+ if(i===5)return renderTrace();
  if(i===4)return renderProduction();
  if(i===1&&showStock())return;
  if(i){
@@ -298,6 +300,7 @@ $('#single').onclick=()=>exportDocs([active]);
 $('#find').oninput=()=>render(0);
 tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
+ if(selected===5)return traceExcel(traceList.flatMap(x=>x.sales));
  if(selected===4)return prodExcel(prodList);
  if(!selected)return exportDocs(list);
  if(selected===1&&stockMode<2)return stockExcel();
@@ -468,5 +471,105 @@ function productionDetail({o,s}){
 }
 prodTabs.forEach((b,i)=>b.onclick=()=>{prodMode=i;render(4)});
 $('#prodWh').onchange=$('#prodSearch').oninput=()=>render(4);
+
+// Satışlar örnek üretim fişlerinin LOT'larına bağlı. Tüketim miktarları emir düzeyindedir.
+const shipments=prodOrders.flatMap((order,i)=>{
+ const [use,waste,receipt]=order.slips;
+ const [a,b]=receipt.lines;
+ function delivery(j,line,qty,billed=true){
+  const id=String(i*3+j+1).padStart(2,'0');
+  const customer=['DEMO Market','DEMO Gıda','DEMO Mağaza'][(j+i)%3];
+  const invoice=billed?'DEMO-FT'+id:'Faturasız';
+  const slip='DEMO-IR'+id;
+  const date=(27+i*2)+' Aralık';
+  return {order,use,waste,receipt,line,qty,customer,invoice,slip,date,
+    row:[billed?invoice:slip,customer,line[3],order.row[0],qty,billed?'Faturalı':'Sevk']}
+ }
+ return [delivery(0,a,a[4]-10),delivery(1,a,10),delivery(2,b,b[4],i!==1)]
+});
+const traceDirections=[...document.querySelectorAll('#directions button')];
+const rawHead=['Hammadde LOT’u','Malzeme','Emir','Mamul LOT’u','Müşteri','Fatura'];
+const salesHead=['Fatura / irsaliye','Müşteri','Mamul LOT’u','Emir','kg','Durum'];
+const pathHead=['Hareket','LOT','Malzeme','kg','Belge'];
+let reverse=false,traceList=[];
+function renderTrace(){
+ traceDirections.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===+reverse)));
+ const q=norm($('#traceSearch').value.trim());
+ traceList=[];
+ const groups=new Map();
+ for(const s of shipments){
+  for(const input of s.use.lines){
+   if(!norm([...input,...s.row,s.slip,s.line[0],s.line[1],s.use.row[0],s.receipt.row[0]].join(' ')).includes(q))continue;
+   const key=reverse?s.slip:input[3];
+   if(!groups.has(key))groups.set(key,{raw:reverse?'':input[3],sales:[]});
+   const group=groups.get(key);
+   if(!group.sales.includes(s))group.sales.push(s)
+  }
+ }
+ for(const group of groups.values()){
+  const {sales,raw}=group;
+  const count=project=>new Set(sales.map(project)).size;
+  group.row=reverse?sales[0].row:[raw,'H-01 · Buğday unu',count(s=>s.order),count(s=>s.line[3]),count(s=>s.customer),sales.filter(s=>s.invoice!=='Faturasız').length];
+  traceList.push(group)
+ }
+ fill(mainTable,reverse?salesHead:rawHead,traceList.map(x=>x.row),'lines');
+ [...mainTable.tBodies[0].rows].forEach((tr,i)=>linkRow(tr,()=>traceDialog(traceList[i])));
+ $('#traceCount').textContent=traceList.length+' kayıt';
+ $('#excel').disabled=!traceList.length;
+ $('.note').textContent=reverse?'Fatura veya irsaliye numarasından mamul ve sarf LOT’larına geri gidin.':'Hammadde LOT’unu seçerek bağlı emirleri, mamul LOT’larını ve satışları açın.'
+}
+function traceRows(s){
+ const rows=[];
+ for(const slip of [s.use,s.waste,s.receipt]){
+  for(const line of slip.lines){
+   if(slip===s.receipt&&line!==s.line)continue;
+   rows.push([slip.row[1],line[3],line[0]+' · '+line[1],line[4],slip.row[0]])
+  }
+ }
+ rows.push([s.invoice==='Faturasız'?'Sevk':'Satış',s.line[3],s.line[0]+' · '+s.line[1],s.qty,s.row[0]]);
+ return rows
+}
+function traceExcel(sales){
+ const unique=[...new Set(sales)],orders=[...new Set(unique.map(s=>s.order))];
+ excelFile('LOGO-360-DEMO-LOT-izi',[
+  ['Satış ve sevk',[...salesHead,'Tarih','İrsaliye'],unique.map(s=>[...s.row,s.date,s.slip])],
+  ['Emirler',orderHead,orders.map(o=>o.row)],
+  ['Emir hareketleri',['Emir','Fiş','Tür',...splitHead],orders.flatMap(o=>o.slips.flatMap(s=>s.lines.map(l=>[o.row[0],s.row[0],s.row[1],...l])))]])
+}
+function traceDialog({sales,raw}){
+ const dlg=$('#statement');dlg.classList.add('stock-mode','trace-mode');
+ $('#statement small').textContent='DEMO A · '+(raw?'İleri izleme':'Geri izleme');
+ $('#accountName').textContent=raw?'Buğday unu · '+raw:sales[0].row[0]+' · '+sales[0].customer;
+ const buttons=$('#lotButtons');buttons.replaceChildren();
+ const head=['Belge','Müşteri','Mamul LOT’u','kg'];
+ fill($('#activity'),head,sales.map(s=>[s.row[0],s.customer,s.line[3],s.qty]),'lines');
+ const rows=[...$('#activity tbody').rows];
+ function choose(i){
+  const s=sales[i];
+  rows.forEach((row,j)=>row.querySelector('button').setAttribute('aria-pressed',String(i===j)));
+  $('#summary').textContent=s.date+' · '+s.slip+' · '+s.invoice+' · '+s.customer+' · '+s.qty+' kg';
+  $('#receiptName').textContent=s.order.row[0]+' · '+s.line[3]+' · Ambar '+s.line[2];
+  const path=traceRows(s);
+  fill($('#entries'),pathHead,path,'lines');
+  path.forEach((line,j)=>$('#entries tbody').rows[j].classList.toggle('selected',line[1]===(raw||s.line[3])));
+  buttons.replaceChildren();
+  function action(title,fn){
+   const b=document.createElement('button');b.textContent=title;b.onclick=fn;buttons.append(b)
+  }
+  if(raw)action('← '+s.row[0]+' ile geri izle',()=>traceDialog({sales:[s],raw:''}));
+  else for(const l of s.use.lines)action(l[3]+' ile ileri izle →',()=>traceDialog({raw:l[3],sales:shipments.filter(x=>x.use.lines.some(r=>r[3]===l[3]))}));
+  action('Üretim emrini aç',()=>productionDetail({o:s.order,s:s.receipt}));
+  $('#explanation').textContent='Sarf ve fire miktarları emrin tamamına aittir. Mamul LOT’larına tüketim payı atanmaz.';
+  $('#place').textContent=(i+1)+' / '+sales.length;
+  $('#earlier').disabled=i===0;$('#later').disabled=i===sales.length-1;
+  $('#earlier').onclick=()=>choose(i-1);$('#later').onclick=()=>choose(i+1);
+  $('#toExcel').onclick=()=>traceExcel([s])
+ }
+ rows.forEach((r,i)=>linkRow(r,()=>choose(i)));choose(0);
+ if(!dlg.open)dlg.showModal();dlg.scrollTop=0
+}
+$('#statement').addEventListener('close',()=>$('#statement').classList.remove('trace-mode'));
+traceDirections.forEach((b,i)=>b.onclick=()=>{reverse=!!i;render(5)});
+$('#traceSearch').oninput=()=>render(5);
 const requestedList=new URLSearchParams(location.search).get('liste');
-render(requestedList==='uretim'?4:requestedList==='stok'?1:0);
+render(requestedList==='iz'?5:requestedList==='uretim'?4:requestedList==='stok'?1:0);

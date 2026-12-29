@@ -3,6 +3,8 @@ from datetime import date, timedelta
 
 
 def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0, wh=-1):
+    if kind=="iz":
+        return _trace_list(fetch,firm,period,first,last,page,search,field,wh)
     if kind in PRODUCTION:
         return _production(fetch,firm,period,kind,first,last,page,search,wh)
     if kind=="ambarlar":
@@ -252,6 +254,8 @@ def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0):
     f,p=_prefix(firm,period)
     if type(record) is not int or not 1<=record<=2147483647:
         raise ValueError("Geçersiz referans.")
+    if kind=="iz":
+        return _trace(fetch,firm,period,record)
     if kind in PRODUCTION:
         return _production(fetch,firm,period,kind,first,last,record=record,movement=movement)
     if kind in STOCK:
@@ -273,15 +277,20 @@ def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0):
     d["related"]=_links(fetch,p,kind,record)
     d["links"]=[x["no"] for x in d["related"]]
     lots={}
+    trace={}
     if kind not in ("talep","alis","satis"):
         key="INVOICEREF" if kind=="fatura" else "STFICHEREF"
-        for r in fetch(f"""SELECT l.LOGICALREF lid,n.CODE lot,t.AMOUNT qty,u.CODE unit,t.INVENNO wh
+        for r in fetch(f"""SELECT l.LOGICALREF lid,n.CODE lot,n.LOGICALREF sl,m.CODE code,t.AMOUNT qty,u.CODE unit,t.INVENNO wh
             FROM {p}_STLINE l WITH (READCOMMITTED)
             JOIN {p}_SLTRANS t WITH (READCOMMITTED) ON t.STTRANSREF=l.LOGICALREF AND t.CANCELLED=0
             JOIN {p}_SERILOTN n ON n.LOGICALREF=t.SLREF AND n.ITEMREF=t.ITEMREF
             LEFT JOIN {f}_UNITSETL u ON u.LOGICALREF=t.UOMREF
-            WHERE l.{key}=? AND l.CANCELLED=0 ORDER BY l.LOGICALREF,t.LOGICALREF OPTION(MAXDOP 2, RECOMPILE)""",(record,)):
+            LEFT JOIN {f}_ITEMS m ON m.LOGICALREF=t.ITEMREF AND m.TRACKTYPE=1
+            WHERE l.{key}=? AND l.CANCELLED=0 AND t.LPRODSTAT=0 AND t.ITEMREF=l.STOCKREF ORDER BY l.LOGICALREF,t.LOGICALREF OPTION(MAXDOP 2, RECOMPILE)""",(record,)):
+            if r.get("code") and r.get("sl"):
+                trace[r["sl"]]=dict(kind="iz",ref=r["sl"],no=(r["code"] or "")+" · "+(r["lot"] or ""))
             lots.setdefault(r["lid"],[]).append(f"{r['lot']} · {float(r['qty'] or 0):g} {r['unit'] or ''} (Ambar {r['wh']})")
+    d["trace"]=list(trace.values())
     for line,lid in zip(d["lines"],d["ids"]):
         line.append(" / ".join(lots.get(lid,[])))
     return d
@@ -683,6 +692,8 @@ def _inventory(fetch,firm,period,kind,first,last,page=1,search="",status="",wh=-
         return dict(kind=kind,ref=record,wh=wh,no=d["no"],headers=headers[:3],values=d["values"][:3],
                     columns=["Sıra"]+headers[3:],lines=[[(movement-1)*size+i]+v["values"][3:] for i,v in enumerate(data,1)],
                     targets=[dict(kind="lot",ref=x["ref"],wh=wh,lot=x["lot"],no=x["values"][3]) for x in data],related=[],movement=movement,movementCount=total)
+    if kind=="lot" and lot:
+        d["trace"]=[dict(kind="iz",ref=lot,no=lotcode)]
     if not by_lot and d["tracked"]:
         d["related"]=[dict(kind="lotliste",ref=record,wh=wh,no=d["no"])]
     stockline="t.STTRANSREF" if by_lot else "t.LOGICALREF"
@@ -841,7 +852,10 @@ def _production(fetch, firm, period, kind, first, last, page=0, search="", wh=-1
     d.update(columns=["Tür","Fiş no","Tarih","Ambar","Malzeme","Açıklama","LOT / seri","Miktar","Ana birim","Satır ref."],
              movement=movement,movementCount=lines[0]["matches"] if lines else 0,
              targets=[],targetCol=1 if order else 6,ids=[])
+    trace={}
     for r in lines:
+        if r["track"]==1 and r["lot"] and r["sl"]:
+            trace[r["sl"]]=dict(kind="iz",ref=r["sl"],no=(r["code"] or "")+" · "+(r["lot"] or ""))
         label = r["lot"] or ("Takipsiz" if r["track"]==0 and not r["sid"] else "LOT / seri eksik")
         d["lines"].append([PROD_LABELS[r["typ"]],r["num"],r["dt"],r["wh"],r["code"],r["title"],
                            label,round(_amount(r["qty"]),6),r["unit"],r["lid"]])
@@ -853,5 +867,235 @@ def _production(fetch, firm, period, kind, first, last, page=0, search="", wh=-1
         elif r["track"]==1 and r["lot"] and r["sl"] and r["wh"] is not None and r["wh"]>=0:
             target = dict(kind="lot",ref=r["item"],no=r["lot"],wh=r["wh"],lot=r["sl"])
         d["targets"].append(target)
+    d["trace"]=list(trace.values())
     return d
+
+
+# İzleme anahtarı seçili dönemin SERILOTN referansıdır. Metin benzerliği bağ kurmaz.
+def _trace_list(fetch,firm,period,first,last,page,search,field,wh):
+    f,p=_prefix(firm,period)
+    start,end=date.fromisoformat(first),date.fromisoformat(last)
+    if (start>end or end==date.max or type(page) is not int or not 0<=page<=1000000
+            or type(wh) is not int or not -1<=wh<=32767 or len(search)>120
+            or field not in ("no","item","invoice","customer")):
+        raise ValueError("Tarih, arama, ambar veya sayfa geçersiz.")
+    sales=field in ("invoice","customer") or not search
+    where="b.DATE_>=? AND b.DATE_<? AND b.TRCODE IN (7,8) AND a.TRCODE IN (7,8) AND s.IOCODE=4" if sales else "s.DATE_>=? AND s.DATE_<?"
+    args=[start,end+timedelta(days=1)]
+    if wh>=0:
+        where+=" AND s.INVENNO=?"
+        args.append(wh)
+    if search:
+        fields={"no":["n.CODE"],"item":["m.CODE","m.NAME"],"invoice":["b.FICHENO"],
+                "customer":["c.CODE","c.DEFINITION_"]}[field]
+        where+=" AND ("+" OR ".join(f"CHARINDEX(?,{col})>0" for col in fields)+")"
+        args.extend([search]*len(fields))
+    offset,size=((page-1)*60,60) if page else (0,50001)
+    source=f"""{p}_SERILOTN n JOIN {p}_SLTRANS s WITH (READCOMMITTED)
+        ON n.LOGICALREF=s.SLREF AND n.ITEMREF=s.ITEMREF
+        JOIN {p}_STLINE l ON l.LOGICALREF=s.STTRANSREF AND l.STOCKREF=s.ITEMREF
+        JOIN {p}_STFICHE a ON a.LOGICALREF=l.STFICHEREF"""
+    if sales:
+        # Boş arama yalnız son faturaların LOT'larını getirir.
+        top="" if search else "TOP (30)"
+        order="" if search else "ORDER BY b.DATE_ DESC,b.LOGICALREF DESC"
+        where=where.replace(" AND a.TRCODE IN (7,8) AND s.IOCODE=4","")
+        if wh>=0:
+            where=where.replace(" AND s.INVENNO=?","")
+            args.append(args.pop(2))
+        source=f"""(SELECT {top} b.LOGICALREF,b.DATE_,b.FICHENO,c.CODE,c.DEFINITION_
+            FROM {p}_INVOICE b LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=b.CLIENTREF
+            WHERE {where} AND b.CANCELLED=0 {order}) b
+            JOIN {p}_STFICHE a ON b.LOGICALREF=a.INVOICEREF
+            JOIN {p}_STLINE l ON l.STFICHEREF=a.LOGICALREF AND (ISNULL(l.INVOICEREF,0)=0 OR l.INVOICEREF=b.LOGICALREF)
+            JOIN {p}_SLTRANS s WITH (READCOMMITTED) ON s.STTRANSREF=l.LOGICALREF AND s.ITEMREF=l.STOCKREF
+            JOIN {p}_SERILOTN n ON n.LOGICALREF=s.SLREF AND n.ITEMREF=s.ITEMREF"""
+        where="a.TRCODE IN (7,8) AND s.IOCODE=4"+(" AND s.INVENNO=?" if wh>=0 else "")
+    group=",b.LOGICALREF,b.FICHENO,b.DATE_,b.CODE,b.DEFINITION_" if sales else ""
+    extra=",b.FICHENO bill,b.CODE customer,b.DEFINITION_ customername" if sales else ""
+    dt="b.DATE_" if sales else "MAX(s.DATE_)"
+    rows=fetch(f"""SELECT s.SLREF sl,n.CODE lot,m.CODE code,m.NAME title,s.INVENNO wh,
+        CONVERT(varchar(10),{dt},23) dt,COUNT(*) OVER() matches {extra}
+        FROM {source}
+        JOIN {f}_ITEMS m ON m.LOGICALREF=s.ITEMREF AND m.TRACKTYPE=1
+        WHERE {where} AND (s.STFICHEREF=a.LOGICALREF OR ISNULL(s.STFICHEREF,0)=0) AND s.CANCELLED=0 AND s.LPRODSTAT=0 AND l.CANCELLED=0 AND l.LPRODSTAT=0
+          AND l.STATUS=0 AND l.LINETYPE NOT IN (2,3,4,7,11) AND a.CANCELLED=0 AND a.PRODSTAT=0
+        GROUP BY s.SLREF,n.CODE,m.CODE,m.NAME,s.INVENNO {group}
+        ORDER BY {dt} DESC,s.SLREF DESC,s.INVENNO {',b.LOGICALREF' if sales else ''}
+        OFFSET {offset} ROWS FETCH NEXT {size} ROWS ONLY
+        OPTION({"FORCE ORDER, LOOP JOIN," if not search else "FORCE ORDER," if sales or field=="no" else ""} MAXDOP 2, RECOMPILE)""",tuple(args))
+    if len(rows)>50000:
+        raise ValueError("Excel için en fazla 50.000 kayıt seçin.")
+    labels=["LOT","Malzeme","Açıklama","Ambar"]+(["Fatura tarihi","Fatura","Cari kodu","Müşteri"] if sales else ["Son hareket"])
+    data=[]
+    for r in rows:
+        values=[r["lot"],r["code"],r["title"],r["wh"],r["dt"]]
+        if sales:
+            values.extend([r["bill"],r["customer"],r["customername"]])
+        data.append(dict(kind="iz",ref=r["sl"],no=r["lot"],headers=labels,values=values,lines=[]))
+    return dict(rows=data,total=rows[0]["matches"] if rows else 0,page=page) if page else data
+
+
+def _trace_read(fetch,f,p,source,refs):
+    # Referansları gruplu oku. Emir satırlarında LOT dağıtımı eksikse satırı koru.
+    keys={"lot":"s.SLREF","uretim":"a.PRODORDERREF","hizli":"a.QPRODFCREF"}
+    orders=source!="lot"
+    if not refs:
+        return []
+    marks=",".join("?" for _ in refs)
+    cond="a.TRCODE IN (11,12,13)" if orders else "m.TRACKTYPE=1 AND n.LOGICALREF IS NOT NULL"
+    return fetch(f"""SELECT TOP (12001) a.LOGICALREF fid,a.FICHENO doc,a.TRCODE typ,
+        CONVERT(varchar(10),a.DATE_,23) dt,l.LOGICALREF lid,l.STOCKREF item,m.CODE code,m.NAME title,
+        COALESCE(s.INVENNO,l.SOURCEINDEX) wh,n.CODE lot,n.LOGICALREF sl,s.LOGICALREF sid,
+        s.INSLTRANSREF origin,s.IOCODE io,u.CODE unit,m.TRACKTYPE track,
+        CASE WHEN s.LOGICALREF IS NOT NULL THEN s.MAINAMOUNT ELSE
+          l.AMOUNT*COALESCE(NULLIF(l.UINFO2,0),1)*1.0/COALESCE(NULLIF(l.UINFO1,0),1) END qty,
+        o.LOGICALREF oid,o.FICHENO ono,q.LOGICALREF qid,q.FICHENO qno,
+        b.LOGICALREF bid,b.FICHENO bill,b.TRCODE bt,CONVERT(varchar(10),b.DATE_,23) bdt,
+        c.CODE customer,c.DEFINITION_ customername,
+        COALESCE(NULLIF(l.INVOICEREF,0),a.INVOICEREF) billref
+        FROM {p}_STFICHE a WITH (READCOMMITTED)
+        JOIN {p}_STLINE l ON l.STFICHEREF=a.LOGICALREF AND l.CANCELLED=0 AND l.LPRODSTAT=0
+          AND l.STATUS=0 AND l.LINETYPE NOT IN (2,3,4,7,11)
+        JOIN {f}_ITEMS m ON m.LOGICALREF=l.STOCKREF
+        LEFT JOIN {p}_SLTRANS s WITH (READCOMMITTED) ON s.STTRANSREF=l.LOGICALREF AND s.ITEMREF=l.STOCKREF
+          AND s.CANCELLED=0 AND s.LPRODSTAT=0 AND (s.STFICHEREF=a.LOGICALREF OR ISNULL(s.STFICHEREF,0)=0)
+        LEFT JOIN {p}_SERILOTN n ON n.LOGICALREF=s.SLREF AND n.ITEMREF=s.ITEMREF
+        LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=m.UNITSETREF AND u.MAINUNIT=1
+        LEFT JOIN {f}_PRODORD o ON o.LOGICALREF=a.PRODORDERREF AND o.CANCELLED=0
+        LEFT JOIN {p}_QPRODUCT q ON q.LOGICALREF=a.QPRODFCREF
+        LEFT JOIN {p}_INVOICE b ON b.LOGICALREF=COALESCE(NULLIF(l.INVOICEREF,0),a.INVOICEREF)
+          AND b.CANCELLED=0 AND (ISNULL(a.INVOICEREF,0)=0 OR a.INVOICEREF=b.LOGICALREF)
+          AND ((a.TRCODE IN (7,8) AND b.TRCODE IN (7,8)) OR (a.TRCODE IN (2,3) AND b.TRCODE IN (2,3)))
+        LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=COALESCE(b.CLIENTREF,a.CLIENTREF)
+        WHERE {keys[source]} IN ({marks}) AND {cond} AND a.CANCELLED=0 AND a.PRODSTAT=0
+        OPTION(MAXDOP 2, RECOMPILE)""",tuple(refs))
+
+
+
+def _trace_order(r):
+    if bool(r["oid"])==bool(r["qid"]):
+        return None
+    return ("uretim",r["oid"]) if r["oid"] else ("hizli",r["qid"])
+
+
+def _trace_origin(row,index):
+    """Çıkışın kaynak girişine ambar transferlerinin iki ayağı üzerinden git."""
+    seen=set()
+    current=row
+    while current.get("origin") and current["origin"] not in seen:
+        seen.add(current["origin"])
+        src=index.get(current["origin"])
+        if not src or src["sl"]!=row["sl"] or src["item"]!=row["item"]:
+            return None
+        if src["typ"]!=25:
+            return src if src["io"] in (1,2) else None
+        current=src
+    return None
+
+
+def _trace(fetch,firm,period,ref):
+    f,p=_prefix(firm,period)
+    def read(key,ids):
+        ids=sorted(ids)
+        result=[]
+        for start in range(0,len(ids),500):
+            result.extend(_trace_read(fetch,f,p,key,ids[start:start+500]))
+            if len(result)>12000:
+                raise ValueError("Bu bağlantı 12.000 hareketi aşıyor. İlgili mamul LOT’unu veya üretim emrini doğrudan açın.")
+        return result
+    root=read("lot",{ref})
+    if not root:
+        raise ValueError("Bu dönemde geçerli LOT hareketi bulunamadı.")
+    backward={_trace_order(r) for r in root if r["typ"]==13 and r["io"]==1}
+    forward={_trace_order(r) for r in root if r["typ"]==12 and r["io"]==4}
+    orders=(backward|forward)-{None}
+    work=[]
+    for k in ("uretim","hizli"):
+        work.extend(read(k,{v for t,v in orders if t==k}))
+    # Geri bakışta aynı emrin diğer mamullerini seçili mamul gibi göstermeyin.
+    products={r["sid"]:r for r in work if r["typ"]==13 and r["io"]==1 and r["sl"] and _trace_order(r)
+              and r["track"]==1 and _trace_order(r) in forward}
+    other={r["sl"] for r in products.values()}-{ref}
+    events=root+read("lot",other)
+    index={r["sid"]:r for r in events}
+    parts={}
+    def add(r,stage,description,owner=None):
+        key=r["sid"] or -r["lid"]
+        if key in parts:
+            return
+        owner=owner or r
+        order=_trace_order(owner) if owner["typ"] in PROD_CODES else None
+        order_no=(owner["ono"] or owner["qno"]) if order else None
+        invoice=stage in ("Satış","İade","Olası satış") and r["bid"]
+        client=stage in ("Satış","İade","Sevk","İade irsaliyesi","Kontrol","Olası satış","Olası sevk")
+        label=r["lot"] or ("Takipsiz" if r["track"]==0 else "LOT eksik")
+        line=[stage,label,r["code"],round(_amount(r["qty"]),6),r["unit"],order_no,
+              r["bill"] if invoice else None,r["customername"] if client else None,
+              r["customer"] if client else None,r["bdt"] if invoice else None,r["doc"],r["dt"],
+              r["wh"],r["title"],r["sid"],description]
+        links={}
+        if r["sl"] and r["sl"]!=ref and r["track"]==1:
+            links[1]=dict(kind="iz",ref=r["sl"],no=label)
+        if order:
+            links[5]=dict(kind=order[0],ref=order[1],no=order_no)
+        if invoice:
+            links[6]=dict(kind="fatura",ref=r["bid"],no=r["bill"],line=r["lid"])
+        kind=PROD_CODES.get(r["typ"],"irsaliye" if r["typ"] in (1,2,3,6,7,8) else "fis")
+        links[10]=dict(kind=kind,ref=r["fid"],no=r["doc"],line=key if kind in PROD_CODES.values() else r["lid"])
+        parts[key]=(line,links)
+
+    for r in root:
+        typ=r["typ"]
+        if typ in PROD_CODES:
+            add(r,{11:"Fire",12:"Sarf",13:"Mamul"}[typ],
+                "Seçili LOT" if _trace_order(r) else "Emir bağlantısı doğrulanamadı")
+        elif typ not in (2,3,7,8):
+            stage={1:"Alış",14:"Devir",25:"Transfer"}.get(typ,"Stok")
+            add(r,stage,"Seçili LOT · "+("Giriş" if r["io"] in (1,2) else "Çıkış"))
+    for r in work:
+        k=_trace_order(r)
+        if r["typ"] in (11,12) and k in backward and k:
+            add(r,"Sarf" if r["typ"]==12 else "Fire","Aynı emir · "+("tüketim" if r["typ"]==12 else "fire"))
+        elif r["typ"]==13 and k in forward and k:
+            add(r,"Mamul","Aynı emir · üretimden giriş")
+    for r in events:
+        typ=r["typ"]
+        if typ not in (2,3,7,8,12):
+            continue
+        if typ==12 and r["sl"]==ref:
+            continue
+        src=_trace_origin(r,index)
+        if r["sl"]!=ref and src and src["sid"] not in products:
+            continue
+        linked=src and src["typ"]==13
+        basis=("Giriş fişi "+str(src["doc"]) if linked else
+               "Başka giriş · "+str(src["doc"]) if src else "Yalnız LOT ortak · giriş doğrulanamadı")
+        if typ==12:
+            add(r,"Sonraki sarf",basis)
+            continue
+        sale=typ in (7,8)
+        if (sale and r["io"]!=4) or (not sale and r["io"]!=1):
+            continue
+        if r["bid"]:
+            stage="Satış" if sale else "İade"
+        elif r["billref"]:
+            stage="Kontrol"
+            basis="Fatura bağlantısı geçersiz veya iptal"
+        else:
+            stage="Sevk" if sale else "İade irsaliyesi"
+            basis="Faturasız · "+basis
+        if sale and r["sl"]!=ref and not linked and stage!="Kontrol":
+            stage="Olası satış" if r["bid"] else "Olası sevk"
+        add(r,stage,basis if sale else "Aynı LOT · iade ayrı gösterilir",src if linked else None)
+    seed=root[0]
+    priority=["Satış","Sevk","Kontrol","Olası satış","Olası sevk","İade","İade irsaliyesi","Mamul","Sarf","Fire","Sonraki sarf"]
+    rows=sorted(parts.values(),key=lambda pair:(
+        priority.index(pair[0][0]) if pair[0][0] in priority else 99,pair[0][11],pair[0][14] or 0))
+    bills={links[6]["ref"] for line,links in rows if line[0]=="Satış"}
+    return dict(kind="iz",ref=ref,no=seed["lot"],headers=["LOT","Malzeme","Açıklama","Bağlı emir","Satış faturası"],
+                values=[seed["lot"],seed["code"],seed["title"],len(orders),len(bills)],
+                columns=["Hareket","LOT","Malzeme","Miktar","Birim","Emir","Fatura","Müşteri","Cari kodu",
+                         "Fatura tarihi","Fiş","Fiş tarihi","Ambar","Açıklama","LOT hareket ref.","Bağlantı"],
+                lines=[r[0] for r in rows],traceLinks=[r[1] for r in rows],related=[])
 

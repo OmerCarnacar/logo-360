@@ -127,15 +127,15 @@ td:last-child:before{display:none}
 .warn,.good{padding:3px 6px;font-size:11px;gap:4px}
 }
 
-:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons),.searchline,.dhead,.dfoot,.dfoot>div,#related,#meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons){gap:7px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
-:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons) button,#related button,.dfoot button{font-size:13px;font-weight:600;color:#344b71;padding:8px 12px;border-radius:9px;border:1px solid #d8e2f3;background:#fff}
-:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons) button:hover,.dfoot button:hover,#related button:hover{color:var(--blue);background:#f0f5ff}
-:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons) button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons),.searchline,.dhead,.dfoot,.dfoot>div,#related,#meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons){gap:7px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
+:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons) button,#related button,.dfoot button{font-size:13px;font-weight:600;color:#344b71;padding:8px 12px;border-radius:9px;border:1px solid #d8e2f3;background:#fff}
+:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons) button:hover,.dfoot button:hover,#related button:hover{color:var(--blue);background:#f0f5ff}
+:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons) button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .searchline,.dhead,.dfoot{justify-content:space-between}
 .searchline{padding:14px 0;font-size:13px;color:#536688}
 .searchline label{display:flex;align-items:center;gap:10px;font-weight:600}
-#find{border:1px solid var(--rule);border-radius:8px;padding:9px 12px;width:265px;max-width:100%;font:400 14px "Segoe UI",Arial,sans-serif;color:var(--ink)}
+#traceSearch,#find{border:1px solid var(--rule);border-radius:8px;padding:9px 12px;width:265px;max-width:100%;font:400 14px "Segoe UI",Arial,sans-serif;color:var(--ink)}
 #find:focus-visible{outline:2px solid #6a8bff}
 button:disabled{opacity:.48;cursor:default}
 .docrow{cursor:pointer}
@@ -166,10 +166,10 @@ html:has(dialog[open]){overflow:hidden}
 .dfoot>div{font-size:13px}
 :is(#single,#toExcel){background:#087257;color:white;border-color:#087257}
 #single svg{width:16px;height:16px;margin-right:5px}
-@media(max-width:940px){:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons){display:grid;grid-template-columns:repeat(3,1fr)}:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons) button{padding:7px 3px}}
+@media(max-width:940px){:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons){display:grid;grid-template-columns:repeat(3,1fr)}:is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons) button{padding:7px 3px}}
 @media(max-width:760px){
- :is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons){grid-template-columns:repeat(2,minmax(0,1fr))}
- :is(#kinds,#financeKinds,#stockKinds,#prodKinds,#lotButtons) button{font-size:12px;line-height:1.35;text-wrap:balance;min-height:40px}
+ :is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons){grid-template-columns:repeat(2,minmax(0,1fr))}
+ :is(#kinds,#financeKinds,#stockKinds,#prodKinds,#directions,#lotButtons) button{font-size:12px;line-height:1.35;text-wrap:balance;min-height:40px}
  .dhead,.dfoot,.detail{padding:13px}
  .detail table,.detail tbody{display:block}
  .detail thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -182,7 +182,7 @@ html:has(dialog[open]){overflow:hidden}
 }
 @media(max-width:600px){
  .searchline label{flex:1;font-size:0;gap:0}
- #find{width:100%;font-size:13px}
+ #traceSearch,#find{width:100%;font-size:13px}
  .docrow td{white-space:normal}
  .docrow .warn{padding:4px 5px}
  .dfoot>div,.dfoot button:is(#single,#toExcel){width:100%;justify-content:space-between}
@@ -233,4 +233,11 @@ html:has(dialog[open]){overflow:hidden}
 
 .tabs{flex-wrap:wrap}
 #prodKinds{margin-bottom:10px}
-@media(max-width:520px){.tabs button:last-child,#prodKinds button:nth-child(3){grid-column:1/-1}}
+@media(max-width:520px){#prodKinds button:nth-child(3){grid-column:1/-1}}
+
+@media(min-width:960px){.tools .tabs button{padding:8px 10px}}
+#directions{display:flex;flex-wrap:wrap}
+#traceDemo .searchline input{max-width:100%}
+#traceDemo .searchline label{max-width:100%}
+#statement.trace-mode #entries tr.selected{background:#ddf6ed}
+@media(max-width:600px){#directions button{width:100%}#traceDemo .searchline label{width:100%}#traceSearch{width:75%}}

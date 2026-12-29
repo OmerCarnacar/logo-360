@@ -1,10 +1,12 @@
-## LOT bazında üretim takibi
+## Hammaddeden müşteriye LOT izlenebilirliği
 
-- Standart emirleri ve hızlı üretim kayıtlarını ambar, malzeme, fiş veya LOT ile arayın.
-- Üretimden giriş, sarf ve fire fişlerini tek tek açın. Emirden fişe, fişten LOT hareketlerine geçin.
-- Bölünmüş LOT miktarlarını ana birimde inceleyin. Eksik LOT kayıtlarını ve emre bağlanmamış fişleri ayırt edin.
-- Listeyi veya açık hareket sayfasını Excel'e aktarın. Stok ve LOT bakiyelerinde plan hareketleri hariç tutulur.
+- Hammadde LOT’undan sarf fişine, üretim emrine, mamul LOT’una ve satış faturasına geçin.
+- Müşteriden veya faturadan başlayarak üretimde kullanılan malzeme ve LOT’lara geri dönün.
+- Ambar transferlerini kaynak hareket referanslarıyla takip edin. Faturasız sevkleri, iadeleri ve doğrulanamayan bağlantıları ayrı inceleyin.
+- Görünümü emir, LOT, müşteri veya fatura ile süzün ve tüm sonuç sayfalarını Excel’e aktarın.
 
-[Üretim demosunu açın](https://omercarnacar.github.io/logo-360/?liste=uretim#demo)
+İzleme aynı firma ve dönem içinde çalışır. Birden çok mamul LOT’u bulunan emirlerde hammadde tüketimi mamullere tahmini olarak dağıtılmaz.
 
-**Kurulum** için LOGO-360-v1.4.0.zip paketini ayrı bir klasöre çıkarın. Gerçek verilerle inceleme için README'deki salt okunur bağlantı adımlarını izleyin ve `python panel.py` çalıştırın. Mevcut yerel ayarlarınızı koruyun. Paket firma, dönem, bağlantı bilgisi veya hazır aşama içermez. Demo yalnızca kurgusal örnekler kullanır.
+[İleri ve geri izlemeyi örnek verilerle deneyin](https://omercarnacar.github.io/logo-360/?liste=iz#demo)
+
+**Kurulum** için LOGO-360-v1.5.0.zip paketini ayrı bir klasöre çıkarın. README'deki salt okunur bağlantı adımlarını izleyip `python panel.py` çalıştırın. Firma, dönem, bağlantı ve aşama tanımlarını kendiniz oluşturun. Demo tamamen kurgusal kayıtlardan oluşur.

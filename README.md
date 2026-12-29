@@ -6,7 +6,7 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.4.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.5.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -28,6 +28,17 @@ DSN, firma ve dönem numarasını girin. Tarayıcı otomatik açılır. Gerekirs
 5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
 6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
 7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Kasa, banka, cari, muhasebe ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+### LOT izlenebilirliği
+
+[İleri ve geri izleme demosunu açın](https://omercarnacar.github.io/logo-360/?liste=iz#demo)
+
+1. Yerel SQL panelinde **LOT izlenebilirliği** listesini seçin. LOT kodu, malzeme, satış faturası veya müşteri alanlarından birinde arayın. Arama boşken tarih aralığındaki son 30 satış faturasının LOT’ları listelenir. Ambar seçimi bu listedeki hareketleri süzer. LOT ve malzeme aramaları hareket tarihini, müşteri ve fatura aramaları fatura tarihini kullanır.
+2. **İleri / geri izle** ile ayrıntıyı açın. Ayrıntı, aynı firma ve dönemin tüm ambarlarını kapsar. Fatura, irsaliye, üretim emri, üretim fişi ve LOT bakiyesi üzerinden de LOT seçerek başlayabilirsiniz.
+3. İleri izleme için hammadde LOT’undan başlayın. **İleri · Mamuller** ile sarf yapılan emirlerdeki mamulleri görün. **Satış ve sevk** üzerinden müşteri, fatura, sevk ve miktarları kontrol edin. Bir sonraki üretim aşamasına geçmek için ara mamul LOT’unu açın.
+4. Geri izleme için satış faturasından mamul LOT’unu açın. **Geri · Sarf ve fire** ile ilgili emirlerin sarf ettiği malzemeleri ve ayrı fire kayıtlarını inceleyin. Fire, üretilen miktara dahil edilmez. LOT, emir, fiş veya fatura numarasına tıklayın. **Kaynağa dön** ile önceki seçime dönebilirsiniz.
+5. **Bağlantı** sütununu okuyun. Satışın kaynak girişi, aynı malzeme ve LOT referanslarıyla ambar transferleri üzerinden izlenir. Aynı emre ait sarf ve mamul kayıtları birlikte gösterilir. Birden çok mamul LOT’u olduğunda hangi hammaddenin hangi mamule ne kadar dağıtıldığı tahmin edilmez. Bağlantısı farklı bir girişe giden satışlar o emre yazılmaz. Hammadde üzerinden izlerken yalnız LOT ortaksa **Olası satış** veya **Olası sevk** gösterilir. Olası satışlar fatura sayısına eklenmez.
+6. Faturasız sevk, iade, eksik veya geçersiz bağlantılar ayrı gösterilir. Satış miktarları brüttür. İadeler ayrı incelenir. Excel seçilen görünümün tüm sayfalarını içerir. Sorgu başına 12.000 hareket aşılırsa ayrıntı kesilmeden uyarı verilir. İlgili mamul LOT’unu doğrudan açın. Aynı LOT metniyle farklı firma veya dönemler arasında eşleştirme yapılmaz.
 
 ### LOT bazında üretim takibi
 
