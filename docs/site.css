@@ -241,3 +241,7 @@ html:has(dialog[open]){overflow:hidden}
 #traceDemo .searchline label{max-width:100%}
 #statement.trace-mode #entries tr.selected{background:#ddf6ed}
 @media(max-width:600px){#directions button{width:100%}#traceDemo .searchline label{width:100%}#traceSearch{width:75%}}
+
+#statement.carry-mode #activity tr>:first-child{white-space:nowrap}
+#statement.carry-mode #entries td:last-child{white-space:normal;min-width:115px}
+@media(max-width:760px){#statement.carry-mode #activity tr>:first-child{white-space:normal}}

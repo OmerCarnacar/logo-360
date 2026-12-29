@@ -1,12 +1,12 @@
-## Hammaddeden müşteriye LOT izlenebilirliği
+## Firmalar ve dönemler arasında LOT takibi
 
-- Hammadde LOT’undan sarf fişine, üretim emrine, mamul LOT’una ve satış faturasına geçin.
-- Müşteriden veya faturadan başlayarak üretimde kullanılan malzeme ve LOT’lara geri dönün.
-- Ambar transferlerini kaynak hareket referanslarıyla takip edin. Faturasız sevkleri, iadeleri ve doğrulanamayan bağlantıları ayrı inceleyin.
-- Görünümü emir, LOT, müşteri veya fatura ile süzün ve tüm sonuç sayfalarını Excel’e aktarın.
+- **Devir LOT’ları** listesinden açılış fişini inceleyin. Önceki dönem kapanışıyla yeni açılışı ambar ve ana birim bazında karşılaştırın.
+- LOT ayrıntısındaki **Firmalar ve dönemler arasında izle** düğmesiyle diğer firma kayıtlarına geçin. İlgili dönemin üretim ve satış belgelerini açın.
+- Transfer adaylarını ve devir farklarını inceleyin. Toplu devirde eski LOT dağılımı bilinmiyorsa malzeme toplamlarını ve aday LOT’ları ayrı görün.
+- Seçili sonuçları ve varsa kapsam uyarılarını Excel’e aktarın.
 
-İzleme aynı firma ve dönem içinde çalışır. Birden çok mamul LOT’u bulunan emirlerde hammadde tüketimi mamullere tahmini olarak dağıtılmaz.
+[Örnek devir zincirini inceleyin](https://omercarnacar.github.io/logo-360/?liste=devirlot#demo)
 
-[İleri ve geri izlemeyi örnek verilerle deneyin](https://omercarnacar.github.io/logo-360/?liste=iz#demo)
+**Kurulum** için LOGO-360-v1.6.0.zip paketini ayrı bir klasöre çıkarın. README'deki bağlantı adımlarını izleyin. `python panel.py` ile salt okunur yerel paneli açın. Ek seçimde firma/dönemleri virgülle ayırın. Devir çiftini `1/1>2/1` biçiminde tanımlayabilirsiniz. Enter yalnız başlangıç dönemiyle çalışır.
 
-**Kurulum** için LOGO-360-v1.5.0.zip paketini ayrı bir klasöre çıkarın. README'deki salt okunur bağlantı adımlarını izleyip `python panel.py` çalıştırın. Firma, dönem, bağlantı ve aşama tanımlarını kendiniz oluşturun. Demo tamamen kurgusal kayıtlardan oluşur.
+Aynı bağlantıda erişilen kayıtlar kullanılır. Adaylar belge kontrolü gerektirir. Hazır firma, dönem veya bağlantı ayarı bulunmaz. Demodaki veriler kurgusaldır.

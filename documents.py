@@ -3,8 +3,8 @@ from datetime import date, timedelta
 
 
 def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0, wh=-1):
-    if kind=="iz":
-        return _trace_list(fetch,firm,period,first,last,page,search,field,wh)
+    if kind in ("iz","devirlot"):
+        return _trace_list(fetch,firm,period,first,last,page,search,field,wh,kind=="devirlot")
     if kind in PRODUCTION:
         return _production(fetch,firm,period,kind,first,last,page,search,wh)
     if kind=="ambarlar":
@@ -250,10 +250,12 @@ def _links(fetch,p,kind,rid):
     return [dict(kind=r["kind"],ref=r["rid"],no=r["doc"],date=r["dt"]) for r in fetch(sql,(rid,)*len(edges))]
 
 
-def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0):
+def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0,periods=None):
     f,p=_prefix(firm,period)
     if type(record) is not int or not 1<=record<=2147483647:
         raise ValueError("Geçersiz referans.")
+    if kind=="devirlot":
+        return _bridge(fetch,firm,period,record,periods or [])
     if kind=="iz":
         return _trace(fetch,firm,period,record)
     if kind in PRODUCTION:
@@ -872,14 +874,16 @@ def _production(fetch, firm, period, kind, first, last, page=0, search="", wh=-1
 
 
 # İzleme anahtarı seçili dönemin SERILOTN referansıdır. Metin benzerliği bağ kurmaz.
-def _trace_list(fetch,firm,period,first,last,page,search,field,wh):
+def _trace_list(fetch,firm,period,first,last,page,search,field,wh,opening=False):
     f,p=_prefix(firm,period)
     start,end=date.fromisoformat(first),date.fromisoformat(last)
     if (start>end or end==date.max or type(page) is not int or not 0<=page<=1000000
             or type(wh) is not int or not -1<=wh<=32767 or len(search)>120
             or field not in ("no","item","invoice","customer")):
         raise ValueError("Tarih, arama, ambar veya sayfa geçersiz.")
-    sales=field in ("invoice","customer") or not search
+    if opening and field not in ("no","item"):
+        raise ValueError("Malzeme veya LOT seçin.")
+    sales=not opening and (field in ("invoice","customer") or not search)
     where="b.DATE_>=? AND b.DATE_<? AND b.TRCODE IN (7,8) AND a.TRCODE IN (7,8) AND s.IOCODE=4" if sales else "s.DATE_>=? AND s.DATE_<?"
     args=[start,end+timedelta(days=1)]
     if wh>=0:
@@ -911,28 +915,39 @@ def _trace_list(fetch,firm,period,first,last,page,search,field,wh):
             JOIN {p}_SLTRANS s WITH (READCOMMITTED) ON s.STTRANSREF=l.LOGICALREF AND s.ITEMREF=l.STOCKREF
             JOIN {p}_SERILOTN n ON n.LOGICALREF=s.SLREF AND n.ITEMREF=s.ITEMREF"""
         where="a.TRCODE IN (7,8) AND s.IOCODE=4"+(" AND s.INVENNO=?" if wh>=0 else "")
+    if opening:
+        where+=" AND a.TRCODE=14 AND s.IOCODE IN (1,2)"
     group=",b.LOGICALREF,b.FICHENO,b.DATE_,b.CODE,b.DEFINITION_" if sales else ""
     extra=",b.FICHENO bill,b.CODE customer,b.DEFINITION_ customername" if sales else ""
+    if opening:
+        group=",a.LOGICALREF,a.FICHENO,u.CODE"
+        extra=",a.FICHENO doc,SUM(s.MAINAMOUNT) qty,u.CODE unit"
+    unit_join=f"LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=m.UNITSETREF AND u.MAINUNIT=1" if opening else ""
     dt="b.DATE_" if sales else "MAX(s.DATE_)"
     rows=fetch(f"""SELECT s.SLREF sl,n.CODE lot,m.CODE code,m.NAME title,s.INVENNO wh,
         CONVERT(varchar(10),{dt},23) dt,COUNT(*) OVER() matches {extra}
         FROM {source}
         JOIN {f}_ITEMS m ON m.LOGICALREF=s.ITEMREF AND m.TRACKTYPE=1
+        {unit_join}
         WHERE {where} AND (s.STFICHEREF=a.LOGICALREF OR ISNULL(s.STFICHEREF,0)=0) AND s.CANCELLED=0 AND s.LPRODSTAT=0 AND l.CANCELLED=0 AND l.LPRODSTAT=0
           AND l.STATUS=0 AND l.LINETYPE NOT IN (2,3,4,7,11) AND a.CANCELLED=0 AND a.PRODSTAT=0
         GROUP BY s.SLREF,n.CODE,m.CODE,m.NAME,s.INVENNO {group}
-        ORDER BY {dt} DESC,s.SLREF DESC,s.INVENNO {',b.LOGICALREF' if sales else ''}
+        ORDER BY {dt} DESC,s.SLREF DESC,s.INVENNO {',b.LOGICALREF' if sales else ',a.LOGICALREF' if opening else ''}
         OFFSET {offset} ROWS FETCH NEXT {size} ROWS ONLY
-        OPTION({"FORCE ORDER, LOOP JOIN," if not search else "FORCE ORDER," if sales or field=="no" else ""} MAXDOP 2, RECOMPILE)""",tuple(args))
+        OPTION({"" if opening else "FORCE ORDER, LOOP JOIN," if not search else "FORCE ORDER," if sales or field=="no" else ""} MAXDOP 2, RECOMPILE)""",tuple(args))
     if len(rows)>50000:
         raise ValueError("Excel için en fazla 50.000 kayıt seçin.")
     labels=["LOT","Malzeme","Açıklama","Ambar"]+(["Fatura tarihi","Fatura","Cari kodu","Müşteri"] if sales else ["Son hareket"])
+    if opening:
+        labels=labels[:4]+["Devir tarihi","Devir fişi","Açılış","Birim"]
     data=[]
     for r in rows:
         values=[r["lot"],r["code"],r["title"],r["wh"],r["dt"]]
         if sales:
             values.extend([r["bill"],r["customer"],r["customername"]])
-        data.append(dict(kind="iz",ref=r["sl"],no=r["lot"],headers=labels,values=values,lines=[]))
+        if opening:
+            values.extend([r["doc"],round(_amount(r["qty"]),6),r["unit"]])
+        data.append(dict(kind="devirlot" if opening else "iz",ref=r["sl"],no=r["lot"],headers=labels,values=values,lines=[]))
     return dict(rows=data,total=rows[0]["matches"] if rows else 0,page=page) if page else data
 
 
@@ -1098,4 +1113,201 @@ def _trace(fetch,firm,period,ref):
                 columns=["Hareket","LOT","Malzeme","Miktar","Birim","Emir","Fatura","Müşteri","Cari kodu",
                          "Fatura tarihi","Fiş","Fiş tarihi","Ambar","Açıklama","LOT hareket ref.","Bağlantı"],
                 lines=[r[0] for r in rows],traceLinks=[r[1] for r in rows],related=[])
+
+
+
+# Farklı tablolardaki aynı LOGICALREF aynı LOT anlamına gelmez.
+def _bridge_rows(fetch,scope,*,ref=None,code=None,lot=None,alternate=None):
+    f,p=_prefix(*scope)
+    args=[]
+    if ref is not None:
+        where="n.LOGICALREF=?"
+        args.append(ref)
+    else:
+        where="m.CODE=? AND n.CODE"+("<>?" if alternate else "=?")
+        args.extend([code,lot])
+    opened="a.TRCODE=14 AND s.IOCODE IN (1,2)"
+    outgoing="a.TRCODE IN (7,8) AND s.IOCODE=4"
+    incoming="a.TRCODE=1 AND s.IOCODE=1"
+    balance="SUM(CASE WHEN s.IOCODE IN (1,2) THEN s.MAINAMOUNT ELSE -s.MAINAMOUNT END)"
+    having=""
+    if alternate=="old":
+        having=f"HAVING {balance}>0.000001"
+    elif alternate=="new":
+        having=f"HAVING MAX(CASE WHEN {opened} THEN 1 ELSE 0 END)=1"
+    return fetch(f"""SELECT TOP (501) n.LOGICALREF sl,n.CODE lot,m.CODE code,m.NAME title,
+        s.INVENNO wh,u.CODE unit,ISNULL(n.VARIANTREF,0) variant,
+        {balance} closing,SUM(CASE WHEN {opened} THEN s.MAINAMOUNT ELSE 0 END) opening,
+        COUNT(DISTINCT CASE WHEN {opened} THEN a.LOGICALREF END) opens,
+        MIN(CASE WHEN {opened} THEN a.LOGICALREF END) fid,MIN(CASE WHEN {opened} THEN a.FICHENO END) doc,
+        SUM(CASE WHEN {incoming} THEN s.MAINAMOUNT ELSE 0 END) received,
+        SUM(CASE WHEN {outgoing} THEN s.MAINAMOUNT ELSE 0 END) shipped,
+        CONVERT(varchar(10),MIN(CASE WHEN {incoming} THEN a.DATE_ END),23) in_first,
+        CONVERT(varchar(10),MAX(CASE WHEN {incoming} THEN a.DATE_ END),23) in_last,
+        CONVERT(varchar(10),MIN(CASE WHEN {outgoing} THEN a.DATE_ END),23) out_first,
+        CONVERT(varchar(10),MAX(CASE WHEN {outgoing} THEN a.DATE_ END),23) out_last,
+        COUNT(DISTINCT b.LOGICALREF) bills,MIN(b.LOGICALREF) bid,MIN(b.FICHENO) bill
+        FROM {p}_SERILOTN n WITH (READCOMMITTED)
+        JOIN {f}_ITEMS m ON m.LOGICALREF=n.ITEMREF AND m.TRACKTYPE=1
+        JOIN {p}_SLTRANS s WITH (READCOMMITTED) ON s.SLREF=n.LOGICALREF AND s.ITEMREF=n.ITEMREF
+        JOIN {p}_STLINE l ON l.LOGICALREF=s.STTRANSREF AND l.STOCKREF=s.ITEMREF
+        JOIN {p}_STFICHE a ON a.LOGICALREF=l.STFICHEREF AND (s.STFICHEREF=a.LOGICALREF OR ISNULL(s.STFICHEREF,0)=0)
+        LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=m.UNITSETREF AND u.MAINUNIT=1
+        LEFT JOIN {p}_INVOICE b ON b.LOGICALREF=COALESCE(NULLIF(l.INVOICEREF,0),a.INVOICEREF)
+          AND {outgoing} AND b.TRCODE IN (7,8) AND b.CANCELLED=0
+          AND (ISNULL(a.INVOICEREF,0)=0 OR a.INVOICEREF=b.LOGICALREF)
+        WHERE {where} AND s.CANCELLED=0 AND s.LPRODSTAT=0 AND s.IOCODE IN (1,2,3,4) AND s.INVENNO>=0
+          AND l.CANCELLED=0 AND l.LPRODSTAT=0 AND l.STATUS=0 AND l.LINETYPE NOT IN (2,3,4,7,11)
+          AND a.CANCELLED=0 AND a.PRODSTAT=0
+        GROUP BY n.LOGICALREF,n.CODE,m.CODE,m.NAME,s.INVENNO,u.CODE,n.VARIANTREF
+        {having} ORDER BY n.LOGICALREF,s.INVENNO OPTION(MAXDOP 2, RECOMPILE)""",tuple(args))
+
+
+def _bridge_classify(row,roots,side,continuation):
+    """Her evrak kendi döneminde kalır. İki dönemin miktarları birleştirilmez."""
+    if side=="root":
+        return "Başlangıç",None,"Seçilen LOT · dönem içindeki tüm ambarlar"
+    if not row["unit"] or row["unit"]!=roots[0]["unit"] or row["variant"] or roots[0]["variant"]:
+        return "Kontrol",None,"Birim veya varyant doğrulanamadı"
+    same=[r for r in roots if r["wh"]==row["wh"]]
+    exact=row["lot"]==roots[0]["lot"] and row["code"]==roots[0]["code"]
+    if side in ("old","new") and same:
+        old,new=(row,same[0]) if side=="old" else (same[0],row)
+        if new["opens"]:
+            if not exact:
+                return "Devir adayı",None,"LOT değişmiş · aynı malzeme ve ambar, dağılım bilinmiyor"
+            if not continuation:
+                return "Devir adayı",None,"Firma devamlılığı doğrulanamadı"
+            delta=round(_amount(new["opening"])-_amount(old["closing"]),6)
+            if delta:
+                return "Devir farkı",delta,"Yeni açılış − önceki kapanış"
+            if _amount(new["opening"])>0:
+                return "Devir uyumlu",delta,"Ardışık dönem · malzeme, LOT, ambar, birim ve miktar aynı"
+    if exact and side=="overlap":
+        for r in roots:
+            for a,b,label in [(r,row,"Giden sevk"),(row,r,"Gelen alış")]:
+                if (a["out_first"] and a["out_first"]==a["out_last"]==b["in_first"]==b["in_last"]
+                        and a["shipped"] and abs(a["shipped"]-b["received"])<0.000001):
+                    return "Transfer adayı",None,label+" · tarih ve miktar aynı, belgeleri karşılaştırın"
+    return "LOT adayı",None,"Malzeme ve LOT kodu ortak · belge bağı kanıtlanmadı"
+
+
+def _bridge(fetch,firm,period,ref,periods):
+    home=(firm,period)
+    scopes={}
+    for r in periods:
+        key=(r["firm"],r["period"])
+        _prefix(*key)
+        if r.get("beg") and r.get("finish"):
+            scopes[key]=(date.fromisoformat(r["beg"]),date.fromisoformat(r["finish"]))
+    if home not in scopes:
+        raise ValueError("Başlangıç firması veya dönemi kullanımda değil.")
+    roots=_bridge_rows(fetch,home,ref=ref)
+    if not roots:
+        raise ValueError("Bu dönem için fişe bağlı LOT hareketi yok.")
+    seed=roots[0]
+    if not (seed["code"] or "").strip() or not (seed["lot"] or "").strip():
+        raise ValueError("Karşılaştırma için malzeme ve LOT kodu gereklidir.")
+    # Vergi numarası uygulamaya taşınmaz. Sadece devamlılığı destekleyen firma kontrolü yapılır.
+    family={firm}
+    warnings=[]
+    try:
+        family.update(r["nr"] for r in fetch("""SELECT f.NR nr FROM L_CAPIFIRM f
+            JOIN L_CAPIFIRM a ON a.NR=? AND a.TAXNR=f.TAXNR
+            WHERE LEN(RTRIM(a.TAXNR))>=10 AND a.TAXNR NOT LIKE '%[^0-9]%'
+              AND a.TAXNR<>REPLICATE(LEFT(a.TAXNR,1),LEN(a.TAXNR))""",(firm,)))
+    except Exception:
+        warnings.append("Firma devamlılığı için vergi numarası kontrol edilemedi.")
+    beg,finish=scopes[home]
+    records=[]
+    totals=[]
+    def collect(key,rows,side,continuation):
+        if len(rows)>500:
+            warnings.append(f"{key[0]}/{key[1]} · ilk 500 ambar ve LOT satırı gösteriliyor")
+        for r in rows[:500]:
+            status,delta,note=_bridge_classify(r,roots,side,continuation)
+            if r["lot"]!=seed["lot"] and status!="Devir adayı":
+                continue
+            records.append((key,r,status,delta,note))
+    collect(home,roots,"root",True)
+    for key,(a,b) in sorted(scopes.items(),key=lambda x:x[1]):
+        if key==home:
+            continue
+        side=("old" if (beg-b).days==1 else "new" if (a-finish).days==1 else
+              "overlap" if a<=finish and b>=beg else "other")
+        continuation=key[0] in family or any((x["firm"],x["period"])==key
+            and (x.get("paired") or home in x.get("peers",())) for x in periods)
+        try:
+            rows=_bridge_rows(fetch,key,code=seed["code"],lot=seed["lot"])
+            collect(key,rows,side,continuation)
+            # Toplu açılışlarda eski LOT kodu kaybolabilir. Satırları aday olarak tut.
+            if continuation and side in ("old","new"):
+                missing={r["wh"] for r in roots if (r["opens"] if side=="old" else r["closing"]>0)
+                         and not any(t["wh"]==r["wh"] and (t["closing"]>0 if side=="old" else t["opens"]) for t in rows)}
+                if missing:
+                    extra=_bridge_rows(fetch,key,code=seed["code"],lot=seed["lot"],alternate=side)
+                    if len(extra)>500:
+                        warnings.append(f"{key[0]}/{key[1]} · alternatif LOT taraması 500 satırla sınırlı")
+                    collect(key,[r for r in extra[:500] if r["wh"] in missing],side,continuation)
+                    old,new=(key,home) if side=="old" else (home,key)
+                    closed=_bridge_stock(fetch,old,seed["code"],False)
+                    opened=_bridge_stock(fetch,new,seed["code"],True)
+                    for end in closed:
+                        for start in opened:
+                            if (end["wh"] in missing and end["wh"]==start["wh"] and end["unit"]
+                                    and end["unit"]==start["unit"] and start["qty"]>0):
+                                totals.append((old,new,end,start))
+        except Exception:
+            warnings.append(f"{key[0]}/{key[1]} okunamadı")
+    rank=["Başlangıç","Devir uyumlu","Devir farkı","Transfer adayı","Devir adayı","LOT adayı","Kontrol"]
+    records.sort(key=lambda v:(rank.index(v[2]),scopes[v[0]],v[0],v[1]["wh"]))
+    lines,links=[],[]
+    for key,r,status,delta,note in records:
+        scope=f"{key[0]}/{key[1]}"
+        doc=r["doc"] if r["opens"]==1 else (f'{r["opens"]} fiş' if r["opens"] else None)
+        bill=r["bill"] if r["bills"]==1 else (f'{r["bills"]} fatura' if r["bills"] else None)
+        lines.append([status,scope,r["lot"],r["wh"],round(_amount(r["opening"]),6),
+                      round(_amount(r["closing"]),6),delta,r["unit"],doc,bill,
+                      round(_amount(r["received"]),6),round(_amount(r["shipped"]),6),
+                      r["code"],str(scopes[key][0]),str(scopes[key][1]),note])
+        targets={2:dict(kind="iz",ref=r["sl"],no=r["lot"],scope=scope)}
+        if r["opens"]==1:
+            targets[8]=dict(kind="fis",ref=r["fid"],no=doc,scope=scope)
+        if r["bills"]==1:
+            targets[9]=dict(kind="fatura",ref=r["bid"],no=bill,scope=scope)
+        elif r["bills"]>1:
+            targets[9]=dict(kind="iz",ref=r["sl"],no=bill,scope=scope)
+        links.append(targets)
+    for old,new,end,start in totals:
+        source,target=(f"{k[0]}/{k[1]}" for k in (old,new))
+        opening,closing=round(_amount(start["qty"]),6),round(_amount(end["qty"]),6)
+        lines.append(["Malzeme toplamı",source+" → "+target,"Tüm LOT’lar",end["wh"],opening,closing,
+                      round(opening-closing,6),end["unit"],None,None,None,None,seed["code"],
+                      str(scopes[old][1]),str(scopes[new][0]),"LOT bağı kurulamadı · stok fişlerinin ambar toplamı"])
+        links.append({4:dict(kind="stok",scope=target,ref=start["item"],wh=start["wh"],no=str(opening)),
+                      5:dict(kind="stok",scope=source,ref=end["item"],wh=end["wh"],no=str(closing))})
+    if len(records)==len(roots):
+        warnings.append("Diğer dönemlerde LOT bağlantısı bulunamadı. Önceki LOT kodu veya dağılımı eksik olabilir.")
+    return dict(kind="devirlot",ref=ref,no=seed["lot"],bridge=True,warnings=warnings,
+        headers=["LOT","Malzeme","Açıklama","Kapsamdaki dönem","Sonuç bulunan dönem"],
+        values=[seed["lot"],seed["code"],seed["title"],len(scopes),len({x[0] for x in records}|{k for v in totals for k in v[:2]})],
+        columns=["Durum","Firma / dönem","LOT","Ambar","Açılış","Kapanış","Devir farkı","Birim",
+                 "Devir fişi","Satış faturası","Alış","Sevk","Malzeme","Başlangıç","Bitiş","Bağlantı"],
+        lines=lines,traceLinks=links,related=[])
+
+
+
+def _bridge_stock(fetch,key,code,opening):
+    """LOT dağılımı kayıpsa yalnız malzeme ve ambar düzeyinde mutabakat göster."""
+    f,p=_prefix(*key)
+    extra=" AND t.TRCODE=14 AND t.IOCODE IN (1,2)" if opening else ""
+    return fetch(f"""SELECT t.STOCKREF item,t.SOURCEINDEX wh,u.CODE unit,
+        SUM(CASE WHEN t.IOCODE IN (1,2) THEN 1.0 ELSE -1.0 END
+            *t.AMOUNT*COALESCE(NULLIF(t.UINFO2,0),1)/COALESCE(NULLIF(t.UINFO1,0),1)) qty
+        FROM {f}_ITEMS i JOIN {p}_STLINE t WITH (READCOMMITTED) ON t.STOCKREF=i.LOGICALREF
+        LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=i.UNITSETREF AND u.MAINUNIT=1
+        WHERE i.CODE=? AND t.CANCELLED=0 AND t.STATUS=0 AND t.LPRODSTAT=0
+          AND t.LINETYPE NOT IN (2,3,4,7,11) AND t.IOCODE IN (1,2,3,4) AND t.SOURCEINDEX>=0
+          AND NOT (t.TRCODE IN (5,10) AND t.STFICHEREF=0) {extra}
+        GROUP BY t.STOCKREF,t.SOURCEINDEX,u.CODE OPTION(MAXDOP 2, RECOMPILE)""",(code,))
 

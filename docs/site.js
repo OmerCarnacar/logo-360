@@ -300,6 +300,7 @@ $('#single').onclick=()=>exportDocs([active]);
 $('#find').oninput=()=>render(0);
 tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
+ if(selected===5&&carryMode)return carryExcel(traceList);
  if(selected===5)return traceExcel(traceList.flatMap(x=>x.sales));
  if(selected===4)return prodExcel(prodList);
  if(!selected)return exportDocs(list);
@@ -491,9 +492,11 @@ const traceDirections=[...document.querySelectorAll('#directions button')];
 const rawHead=['Hammadde LOT’u','Malzeme','Emir','Mamul LOT’u','Müşteri','Fatura'];
 const salesHead=['Fatura / irsaliye','Müşteri','Mamul LOT’u','Emir','kg','Durum'];
 const pathHead=['Hareket','LOT','Malzeme','kg','Belge'];
-let reverse=false,traceList=[];
+let reverse=false,carryMode=false,traceList=[];
 function renderTrace(){
- traceDirections.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===+reverse)));
+ traceDirections.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(carryMode?2:+reverse))));
+ $('#traceSearch').placeholder=carryMode?'LOT, firma veya fiş':'LOT, emir, fatura veya müşteri';
+ if(carryMode)return renderCarry();
  const q=norm($('#traceSearch').value.trim());
  traceList=[];
  const groups=new Map();
@@ -569,7 +572,74 @@ function traceDialog({sales,raw}){
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0
 }
 $('#statement').addEventListener('close',()=>$('#statement').classList.remove('trace-mode'));
-traceDirections.forEach((b,i)=>b.onclick=()=>{reverse=!!i;render(5)});
+traceDirections.forEach((b,i)=>b.onclick=()=>{carryMode=i===2;reverse=i===1;$('#traceSearch').value='';render(5)});
 $('#traceSearch').oninput=()=>render(5);
+
+const carryHead=['Açılış LOT’u','Firma / dönem','Ambar','Kapanış (kg)','Açılış (kg)','Fark (kg)','Durum'];
+const carryEvents=['Belge','Firma / dönem','İşlem','kg'];
+const carryFields=['Tarih','Malzeme','LOT','Ambar','Açıklama'];
+const carryExamples=[
+ {row:['LOT-D41','DEMO A / 02','01',80,80,0,'Devir uyumlu'],events:[
+  ['UG-41','DEMO A / 01','Üretimden giriş',80,'28 Aralık','M-41','LOT-D41','01','Üretim emri UE-41 · Dönem sonu 80 kg'],
+  ['DV-41','DEMO A / 02','Devir girişi',80,'01 Ocak','M-41','LOT-D41','01','Aynı malzeme, LOT, ambar ve miktar'],
+  ['IR-41','DEMO A / 02','Sevk',30,'04 Ocak','M-41','LOT-D41','01','DEMO B firmasına sevk'],
+  ['AL-41','DEMO B / 01','Alış',30,'04 Ocak','M-41','LOT-D41','02','Transfer adayı · Sevk tarihi ve miktarı aynı'],
+  ['FT-41','DEMO B / 01','Satış',18,'06 Ocak','M-41','LOT-D41','02','DEMO Market · Satış sonrası 12 kg']]},
+ {row:['LOT-D52','DEMO B / 01','02',50,46,-4,'Devir farkı'],events:[
+  ['UG-52','DEMO A / 01','Üretimden giriş',50,'29 Aralık','M-52','LOT-D52','02','Önceki firma kapanışı 50 kg'],
+  ['DV-52','DEMO B / 01','Devir girişi',46,'01 Ocak','M-52','LOT-D52','02','Açılış 4 kg eksik. Fiş miktarını kontrol edin.']]},
+ {row:['DEVİR','DEMO A / 02','01',60,60,0,'Devir adayı'],events:[
+  ['UG-63','DEMO A / 01','Üretimden giriş',25,'27 Aralık','M-63','LOT-D63','01','Aday LOT · Kapanış 25 kg'],
+  ['UG-64','DEMO A / 01','Üretimden giriş',35,'29 Aralık','M-63','LOT-D64','01','Aday LOT · Kapanış 35 kg'],
+  ['DV-63','DEMO A / 02','Toplu devir',60,'01 Ocak','M-63','DEVİR','01','Malzeme toplamı uyumlu. Eski LOT dağılımı doğrulanamıyor.']]}
+];
+function renderCarry(){
+ const q=norm($('#traceSearch').value.trim());
+ traceList=carryExamples.filter(x=>norm([...x.row,...x.events.flat()].join(' ')).includes(q));
+ fill(mainTable,carryHead,traceList.map(x=>x.row),'lines');
+ [...mainTable.tBodies[0].rows].forEach((tr,i)=>{
+  linkRow(tr,()=>carryDialog(traceList[i]));
+  if(traceList[i].row[5])tr.cells[5].className='diff'
+ });
+ $('#traceCount').textContent=traceList.length+' kayıt';
+ $('#excel').disabled=!traceList.length;
+ $('.note').textContent='Açılış LOT’unu seçin. Önceki kapanışı, devir fişini ve sonraki hareketleri izleyin. Toplu devirde miktarlar malzeme toplamıdır.'
+}
+function carryExcel(list){
+ excelFile('LOGO-360-DEMO-Devir-LOT',[['Devirler',carryHead,list.map(x=>x.row)],
+  ['Belgeler',['Açılış LOT’u',...carryEvents,...carryFields],list.flatMap(x=>x.events.map(e=>[x.row[0],...e]))]])
+}
+function carryDialog(x){
+ const dlg=$('#statement'),events=x.events;
+ dlg.classList.add('stock-mode','carry-mode');
+ $('#statement small').textContent='DEMO · Firma ve dönem devri';
+ $('#accountName').textContent=x.row[0]+' · '+x.row[6];
+ $('#summary').textContent='Kapanış '+x.row[3]+' kg · Açılış '+x.row[4]+' kg · Fark '+x.row[5]+' kg';
+ fill($('#activity'),carryEvents,events.map(e=>e.slice(0,4)),'lines');
+ const rows=[...$('#activity tbody').rows];
+ const controls=$('#lotButtons');controls.replaceChildren();
+ const opening=events.findIndex(e=>e[0].startsWith('DV-'));
+ function choose(i){
+  const e=events[i];
+  rows.forEach((tr,j)=>tr.querySelector('button').setAttribute('aria-pressed',String(i===j)));
+  $('#receiptName').textContent=e[0]+' · '+e[2]+' · '+e[3]+' kg';
+  fill($('#entries'),carryFields,[e.slice(4)],'lines');
+  $('#explanation').textContent=x.row[6]==='Devir adayı'?'LOT kodu değiştiği için eski LOT’lar yalnızca adaydır.':x.row[6]==='Devir farkı'?'Önceki kapanış ile yeni açılış arasında 4 kg fark var.':'İki firmanın sevk ve alış belgelerini karşılaştırın.';
+  $('#place').textContent=(i+1)+' / '+rows.length;
+  $('#earlier').disabled=i===0;$('#later').disabled=i===rows.length-1;
+  $('#earlier').onclick=()=>choose(i-1);$('#later').onclick=()=>choose(i+1);
+  $('#toExcel').onclick=()=>carryExcel([x])
+ }
+ for(const [i,title] of [[0,'← Önceki dönem'],[opening,'Devir fişi'],[events.length-1,'Son hareket →']]){
+  if(title==='Son hareket →'&&opening===events.length-1)continue;
+  const b=document.createElement('button');b.textContent=title;b.onclick=()=>choose(i);controls.append(b)
+ }
+ rows.forEach((tr,i)=>linkRow(tr,()=>choose(i)));choose(opening);
+ $('#toExcel').textContent='Zinciri Excel’e aktar';dlg.showModal();dlg.scrollTop=0
+}
+$('#statement').addEventListener('close',()=>{
+ $('#statement').classList.remove('carry-mode');$('#toExcel').textContent='Fişi Excel’e aktar'
+});
 const requestedList=new URLSearchParams(location.search).get('liste');
-render(requestedList==='iz'?5:requestedList==='uretim'?4:requestedList==='stok'?1:0);
+carryMode=requestedList==='devirlot';
+render(carryMode||requestedList==='iz'?5:requestedList==='uretim'?4:requestedList==='stok'?1:0);
