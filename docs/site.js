@@ -211,9 +211,11 @@ function render(i){
  $('#belgeler').hidden=i!==0;
  $('#finance').hidden=i!==3;
  $('#stock').hidden=i!==1;
+ $('#production').hidden=i!==4;
  [...$('#financeKinds').children].forEach((b,n)=>b.setAttribute('aria-pressed',String(n===financeIndex)));
  $('.tablewrap').scrollLeft=0;
  $('#excel').disabled=false;
+ if(i===4)return renderProduction();
  if(i===1&&showStock())return;
  if(i){
   const d=i===3?finance[financeIndex]:reports[i-1];
@@ -296,6 +298,7 @@ $('#single').onclick=()=>exportDocs([active]);
 $('#find').oninput=()=>render(0);
 tabs.forEach((tab,i)=>tab.addEventListener('click',()=>render(i)));
 $('#excel').addEventListener('click',()=>{
+ if(selected===4)return prodExcel(prodList);
  if(!selected)return exportDocs(list);
  if(selected===1&&stockMode<2)return stockExcel();
  const d=selected===3?finance[financeIndex]:reports[selected-1];
@@ -382,4 +385,88 @@ function stockExcel(){
 }
 stockViews.forEach((b,i)=>b.onclick=()=>{stockMode=i;render(1)});
 $('#warehouse').onchange=$('#material').oninput=()=>render(1);
-render(new URLSearchParams(location.search).get('liste')==='stok'?1:0);
+
+// Tamamı örnek kayıtlar. Aynı emirdeki giriş ve çıkışlar fiş referansıyla gösterilir.
+const prodTabs=[...document.querySelectorAll('#prodKinds button')];
+const orderHead=['Emir no','Tarih','Mamul','Plan (kg)','Üretilen (kg)','Fiş sayısı'];
+const slipHead=['Fiş no','Tür','Emir no','Tarih','Ambar','Miktar (kg)'];
+const splitHead=['Malzeme','Açıklama','Ambar','LOT','Miktar (kg)'];
+function exampleOrder(id,day,wh,plan,output,raw,loss,quick=false){
+ const no='DEMO-'+(quick?'HP':'UE')+id,date=day+' Aralık',item='M-'+id;
+ const slips=[];
+ function slip(type,prefix,lines){
+  const number='DEMO-'+prefix+id;
+  const row=[number,prodTabs[type].textContent,no,date,wh,lines.reduce((s,l)=>s+l[4],0)];
+  slips.push({row,lines,type})
+ }
+ const inputs=(a,b)=>[['H-01','Buğday unu',wh,'LOT-U'+id,a],['H-01','Buğday unu',wh,'LOT-U'+(Number(id)+1),b]];
+ slip(3,'SF',inputs(raw-20,20));
+ slip(4,'FR',inputs(loss-1,1));
+ slip(2,'UG',[[item,'Un karışımı',wh,'LOT-M'+id+'A',output-15],[item,'Un karışımı',wh,'LOT-M'+id+'B',15]]);
+ return {row:[no,date,item,plan,output,slips.length],quick,slips}
+}
+const prodOrders=[exampleOrder('11',26,'01',100,98,98,2),exampleOrder('12',27,'02',80,78,78,2),exampleOrder('13',29,'01',null,60,60,3,true)];
+let prodMode=0,prodList=[];
+function renderProduction(){
+ prodTabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===prodMode)));
+ const q=norm($('#prodSearch').value.trim()),wh=$('#prodWh').value;
+ prodList=[];
+ for(const o of prodOrders){
+  if(prodMode<2&&o.quick!==(prodMode===1))continue;
+  const matches=o.slips.filter(s=>(prodMode<2||s.type===prodMode)&&(!wh||wh===s.row[4])&&
+    norm([...o.row,...s.row,...s.lines.flat()].join(' ')).includes(q));
+  if(prodMode<2&&matches.length)prodList.push({o,s:matches[0]});
+  if(prodMode>=2)for(const s of matches)prodList.push({o,s})
+ }
+ fill(mainTable,prodMode<2?orderHead:slipHead,prodList.map(x=>prodMode<2?x.o.row:x.s.row),'lines');
+ [...mainTable.tBodies[0].rows].forEach((tr,i)=>linkRow(tr,()=>productionDetail(prodList[i])));
+ $('#excel').disabled=!prodList.length;
+ $('.note').textContent=prodList.length?'Numarayı seçin. Emre bağlı fişleri ve her fişin LOT dağılımını inceleyin.':'Eşleşen kayıt bulunamadı.'
+}
+function prodExcel(records,one=false){
+ const orders=[...new Set(records.map(x=>x.o))];
+ const slips=records.flatMap(x=>one||prodMode>=2?[x.s]:x.o.slips);
+ excelFile('LOGO-360-DEMO-Uretim',[['Emirler',orderHead,orders.map(o=>o.row)],['Fişler',slipHead,slips.map(s=>s.row)],
+  ['LOT dağılımı',['Emir no','Fiş no','Tür',...splitHead],slips.flatMap(s=>s.lines.map(l=>[s.row[2],s.row[0],s.row[1],...l]))]])
+}
+function productionDetail({o,s}){
+ const dlg=$('#statement');
+ dlg.classList.add('stock-mode');
+ $('#statement small').textContent='DEMO A · '+(o.quick?'Hızlı üretim':'Üretim emri');
+ $('#accountName').textContent=o.row[0]+' · '+o.row[2]+' · '+o.row[1];
+ $('#summary').textContent=(o.quick?'':'Plan '+o.row[3]+' kg · ')+'Gerçekleşen '+o.row[4]+' kg · '+o.slips.length+' bağlı fiş';
+ const short=row=>[row[0],row[1],row[4],row[5]];
+ fill($('#activity'),short(slipHead),o.slips.map(x=>short(x.row)),'lines');
+ const rows=[...$('#activity tbody').rows];
+ function choose(i,lot=''){
+  const active=o.slips[i];
+  rows.forEach((tr,j)=>tr.querySelector('button').setAttribute('aria-pressed',String(i===j)));
+  $('#receiptName').textContent=active.row[0]+' · '+active.row[1]+' · LOT dağılımı';
+  fill($('#entries'),splitHead,active.lines,'lines');
+  active.lines.forEach((line,j)=>$('#entries tbody').rows[j].classList.toggle('selected',line[3]===lot));
+  $('#explanation').textContent='Fiş toplamı '+active.row[5]+' kg · '+active.lines.length+' LOT satırı';
+  $('#place').textContent=(i+1)+' / '+rows.length;
+  $('#earlier').disabled=i===0;$('#later').disabled=i===rows.length-1;
+  $('#earlier').onclick=()=>choose(i-1);$('#later').onclick=()=>choose(i+1);
+  $('#toExcel').onclick=()=>prodExcel([{o,s:active}],true);
+  const controls=$('#lotButtons');controls.replaceChildren();
+  for(const code of new Set(o.slips.flatMap(x=>x.lines.map(l=>l[3])))){
+   const b=document.createElement('button');
+   b.textContent=code;b.setAttribute('aria-pressed',String(code===lot));
+   b.onclick=()=>{
+    const has=x=>x.lines.some(l=>l[3]===code);
+    const next=o.slips.findIndex((x,j)=>j>i&&has(x));
+    choose(has(active)&&code!==lot?i:next>=0?next:o.slips.findIndex(has),code)
+   };
+   controls.append(b)
+  }
+ }
+ rows.forEach((tr,i)=>linkRow(tr,()=>choose(i)));
+ const q=norm($('#prodSearch').value.trim());
+ choose(o.slips.indexOf(s),q?s.lines.find(l=>norm(l[3]).includes(q))?.[3]:'');
+ dlg.showModal();dlg.scrollTop=0
+}
+prodTabs.forEach((b,i)=>b.onclick=()=>{prodMode=i;render(4)});
+$('#prodWh').onchange=$('#prodSearch').oninput=()=>render(4);
+const requestedList=new URLSearchParams(location.search).get('liste');
+render(requestedList==='uretim'?4:requestedList==='stok'?1:0);

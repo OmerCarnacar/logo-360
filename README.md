@@ -6,7 +6,7 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.3.0.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.4.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
@@ -28,6 +28,16 @@ DSN, firma ve dönem numarasını girin. Tarayıcı otomatik açılır. Gerekirs
 5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
 6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
 7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Kasa, banka, cari, muhasebe ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+### LOT bazında üretim takibi
+
+[Örnek üretim emrini inceleyin](https://omercarnacar.github.io/logo-360/?liste=uretim#demo)
+
+1. `python panel.py` ile yerel SQL panelini açın. **Üretim emirleri** veya **Hızlı üretim** listesini seçin. Tarih aralığını girin. İsterseniz ambar seçin, emir, fiş, malzeme ya da LOT koduyla arayın.
+2. **Hareketler** ile seçili dönemdeki gerçekleşen giriş, sarf ve fire satırlarını açın. Fiş numarasıyla fişe, LOT koduyla aynı ambar ve malzemenin LOT hareketlerine geçin. **Kaynağa dön** önceki ekranı açar.
+3. **Üretimden giriş fişleri**, **Sarf fişleri** ve **Fire fişleri** listeleri bağımsız da açılır. Logo'da emir bağlantısı olmayan fişler ayrıca belirtilir. Aynı emirde görünen farklı LOT’lar arasında bire bir tüketim ilişkisi varsayılmaz.
+4. Liste tarihi, seçilen listenin emir veya fiş tarihidir. Arama ve ambar filtreleri listeyi daraltır. Ayrıntı tüm fiş satırlarını, LOT geçmişi seçili tarih aralığını gösterir. Standart emirler firma düzeyindedir. Emir başlığındaki miktarlar emrin kendi biriminde, fiş satırları ana birimdedir.
+5. İptal ve plan fişleri hariçtir. Her LOT'un dağıtılan miktarı ayrı satırdadır. Dağıtım yoksa satır miktarı gösterilir. **Takipsiz** ve **LOT / seri eksik** ayrımını kontrol edin. Listeyi veya açık ayrıntı sayfasını Excel'e alabilirsiniz. Liste sınırı 50.000 kayıt, ayrıntı sayfası 200 harekettir.
 
 ### Malzeme ekstresi ve LOT bakiyeleri
 

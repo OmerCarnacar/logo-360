@@ -1,12 +1,10 @@
-## LOGO 360 v1.3.0
+## LOT bazında üretim takibi
 
-[Stok ve LOT demosu](https://omercarnacar.github.io/logo-360/?liste=stok#demo) · [Kurulum ve kullanım](https://github.com/OmerCarnacar/logo-360#readme)
+- Standart emirleri ve hızlı üretim kayıtlarını ambar, malzeme, fiş veya LOT ile arayın.
+- Üretimden giriş, sarf ve fire fişlerini tek tek açın. Emirden fişe, fişten LOT hareketlerine geçin.
+- Bölünmüş LOT miktarlarını ana birimde inceleyin. Eksik LOT kayıtlarını ve emre bağlanmamış fişleri ayırt edin.
+- Listeyi veya açık hareket sayfasını Excel'e aktarın. Stok ve LOT bakiyelerinde plan hareketleri hariç tutulur.
 
-**LOGO-360-v1.3.0.zip** dosyasını indirip klasöre çıkarın. Canlı stok ekranı için Windows üzerinde Python 3.10+, pyodbc ve okuma yetkili bir ODBC bağlantısı gerekir. Paket klasöründe **python panel.py** çalıştırın.
+[Üretim demosunu açın](https://omercarnacar.github.io/logo-360/?liste=uretim#demo)
 
-- Ambar, malzeme ve LOT bazında önceki bakiyeyi, girişleri, çıkışları ve son bakiyeyi inceleyin.
-- Malzeme ekstresinden LOT listesine, hareketten kaynak fişe geçin. Fişte seçilen satır vurgulanır.
-- Bakiyeli, negatif ve kaynak satır referansı eksik olan LOT’ları filtreleyin.
-- Listeyi, görüntülenen hareket sayfasını veya tek fişi Excel’e aktarın. Liste sınırı 50.000 bakiye, hareket sayfası sınırı 200 kayıttır.
-
-Dosya modunda **index.html** açılır. Tanıtım sayfasındaki örnekler kurgusaldır. Dağıtım paketinde hazır firma, dönem veya aşama yoktur. ERP verileri değiştirilmez. Yerel bağlantı adresinizi ve raporlarınızı paylaşmayın.
+**Kurulum** için LOGO-360-v1.4.0.zip paketini ayrı bir klasöre çıkarın. Gerçek verilerle inceleme için README'deki salt okunur bağlantı adımlarını izleyin ve `python panel.py` çalıştırın. Mevcut yerel ayarlarınızı koruyun. Paket firma, dönem, bağlantı bilgisi veya hazır aşama içermez. Demo yalnızca kurgusal örnekler kullanır.

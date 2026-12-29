@@ -18,7 +18,7 @@ def serve(fetch,firm,period,beg,finish):
     home=f"""<!doctype html><html lang="tr"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>LOGO 360 · Yerel panel</title><style>{style}</style></head>
-    <body><main><header><small>LOGO 360 · v1.3.0</small><h1>Fişler ve hesaplar</h1>
+    <body><main><header><small>LOGO 360 · v1.4.0</small><h1>Fişler ve hesaplar</h1>
     <p>Yerel SQL bağlantısı · Yalnız okuma</p></header>
     <section id="docs" data-live="1" data-api="{path}api"></section>
     <footer>Bu paneli kapatmak için komut penceresinde Ctrl+C tuşlarına basın.</footer>

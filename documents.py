@@ -3,6 +3,8 @@ from datetime import date, timedelta
 
 
 def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0, wh=-1):
+    if kind in PRODUCTION:
+        return _production(fetch,firm,period,kind,first,last,page,search,wh)
     if kind=="ambarlar":
         _prefix(firm,period)
         return fetch("SELECT NR nr,NAME title FROM L_CAPIWHOUSE WITH (READCOMMITTED) WHERE FIRMNR=? AND NR>=0 ORDER BY NR",(firm,))
@@ -57,7 +59,7 @@ def documents(fetch, firm, period, kind, first, last, page=0, search="", status=
                 joins += f"LEFT JOIN {p}_STFICHE b ON b.LOGICALREF=l.STFICHEREF AND b.CANCELLED=0 "
                 link = "b.FICHENO"
             elif kind=='fis':
-                where += " AND h.TRCODE NOT IN (1,2,3,6,7,8)"
+                where += " AND h.TRCODE NOT IN (1,2,3,6,7,8) AND (h.TRCODE NOT IN (11,12,13) OR h.PRODSTAT=0)"
             else:
                 where += " AND h.TRCODE IN (1,2,3,6,7,8)"
                 if kind=='acik':
@@ -250,6 +252,8 @@ def detail(fetch,firm,period,kind,record,first,last,movement=1,wh=-1,lot=0):
     f,p=_prefix(firm,period)
     if type(record) is not int or not 1<=record<=2147483647:
         raise ValueError("Geçersiz referans.")
+    if kind in PRODUCTION:
+        return _production(fetch,firm,period,kind,first,last,record=record,movement=movement)
     if kind in STOCK:
         return _inventory(fetch,firm,period,kind,first,last,wh=wh,lot=lot,record=record,movement=movement)
     if kind in VOUCHERS:
@@ -604,7 +608,7 @@ def _inventory(fetch,firm,period,kind,first,last,page=1,search="",status="",wh=-
     item,warehouse=("t.ITEMREF","t.INVENNO") if by_lot else ("t.STOCKREF","t.SOURCEINDEX")
     table=p+("_SLTRANS" if by_lot else "_STLINE")
     lot_key="ISNULL(t.SLREF,0)" if by_lot else "0"
-    where=f"t.CANCELLED=0 AND {warehouse}<>-1 AND t.IOCODE IN (1,2,3,4) AND t.DATE_<?"
+    where=f"t.CANCELLED=0 AND t.LPRODSTAT=0 AND {warehouse}<>-1 AND t.IOCODE IN (1,2,3,4) AND t.DATE_<?"
     args=[until]
     if by_lot:
         qty="t.MAINAMOUNT"
@@ -716,7 +720,138 @@ def _inventory(fetch,firm,period,kind,first,last,page=1,search="",status="",wh=-
         target=None
         if r["hid"] or r["inv"]:
             k="fatura" if not r["hid"] else ("irsaliye" if r["doc_type"] in (1,2,3,6,7,8) else "fis")
+            if r["hid"] and r["doc_type"] in PROD_CODES:
+                k=PROD_CODES[r["doc_type"]]
             target=dict(kind=k,ref=r["hid"] or r["inv"],no=no,line=r["lid"])
+            if k in PROD_CODES.values():
+                if by_lot:
+                    target["line"]=r["rid"]
+                else:
+                    target["stockLine"]=r["lid"]
+        d["targets"].append(target)
+    return d
+
+
+# Standart emir firma kartıdır. Hızlı üretim ve fişler dönem tablolarındadır.
+PROD_CODES = {11: "fire", 12: "sarf", 13: "giris"}
+PROD_LABELS = {11: "Fire", 12: "Sarf", 13: "Üretimden giriş"}
+PRODUCTION = ("uretim", "hizli", *PROD_CODES.values())
+
+
+def _production(fetch, firm, period, kind, first, last, page=0, search="", wh=-1, record=0, movement=1):
+    f,p = _prefix(firm,period)
+    start,end = date.fromisoformat(first),date.fromisoformat(last)
+    if start>end or end==date.max or len(search)>120:
+        raise ValueError("Geçerli bir tarih aralığı ve arama değeri girin.")
+    for value,minimum,maximum in ((wh,-1,32767),(page,0,1000000),(movement,1,1000000)):
+        if type(value) is not int or not minimum<=value<=maximum:
+            raise ValueError("Ambar veya sayfa geçersiz.")
+    order = kind in ("uretim","hizli")
+    quick = kind=="hizli"
+    # Bir fiş satırı birden fazla LOT'a bölünebilir. LOT varsa yalnız dağıtılan miktarı oku.
+    joins = f"""JOIN {p}_STLINE l ON l.STFICHEREF=a.LOGICALREF AND l.CANCELLED=0
+        AND l.LPRODSTAT=0 AND l.STATUS=0 AND l.LINETYPE NOT IN (2,3,4,7,11) AND l.STOCKREF>0
+        LEFT JOIN {p}_SLTRANS s ON s.STTRANSREF=l.LOGICALREF AND s.ITEMREF=l.STOCKREF
+          AND s.CANCELLED=0 AND s.LPRODSTAT=0 AND (s.STFICHEREF=a.LOGICALREF OR ISNULL(s.STFICHEREF,0)=0)
+        LEFT JOIN {f}_ITEMS m ON m.LOGICALREF=l.STOCKREF
+        LEFT JOIN {p}_SERILOTN n ON n.LOGICALREF=s.SLREF AND n.ITEMREF=s.ITEMREF"""
+    actual = "a.CANCELLED=0 AND a.PRODSTAT=0 AND a.TRCODE IN (11,12,13)"
+    if order:
+        table = p+"_QPRODUCT" if quick else f+"_PRODORD"
+        source = f"""{table} h LEFT JOIN {f}_ITEMS i ON i.LOGICALREF=h.ITEMREF
+            LEFT JOIN {f}_UNITSETL u ON u.LOGICALREF=h.UOMREF"""
+        qty = "NULL planned,h.AMOUNT produced" if quick else "h.PLNAMOUNT planned,h.ACTAMOUNT produced"
+        cols = f"i.CODE code,i.NAME title,u.CODE unit,{qty},h.STATUS state"
+        where = "1=1" if quick else "h.CANCELLED=0"
+        key = "QPRODFCREF" if quick else "PRODORDERREF"
+        head_search = "CHARINDEX(?,i.CODE)>0 OR CHARINDEX(?,i.NAME)>0"
+        labels = ["Emir no","Tarih","Mamul","Açıklama"]+([] if quick else ["Planlanan"])+["Gerçekleşen","Birim","Durum kodu"]
+    else:
+        code = next(k for k,v in PROD_CODES.items() if v==kind)
+        source = f"""{p}_STFICHE h LEFT JOIN {f}_PRODORD o ON o.LOGICALREF=h.PRODORDERREF AND o.CANCELLED=0
+            LEFT JOIN {p}_QPRODUCT q ON q.LOGICALREF=h.QPRODFCREF"""
+        cols = """h.SOURCEINDEX wh,o.LOGICALREF oid,o.FICHENO ono,CONVERT(varchar(10),o.DATE_,23) odt,
+            q.LOGICALREF qid,q.FICHENO qno,CONVERT(varchar(10),q.DATE_,23) qdt"""
+        where = f"h.CANCELLED=0 AND h.PRODSTAT=0 AND h.TRCODE={code}"
+        key = "LOGICALREF"
+        head_search = "CHARINDEX(?,o.FICHENO)>0 OR CHARINDEX(?,q.FICHENO)>0"
+        labels = ["Fiş no","Tarih","Fiş ambarı","Üretim emri","Hızlı üretim","Bağlantı"]
+    if record:
+        where += " AND h.LOGICALREF=?"
+        args = [record]
+    else:
+        where += " AND h.DATE_>=? AND h.DATE_<?"
+        args = [start,end+timedelta(days=1)]
+        if search or wh>=0:
+            match = f"""SELECT 1 FROM {p}_STFICHE a {joins}
+                WHERE a.{key}=h.LOGICALREF AND {actual}"""
+            if wh>=0:
+                match += " AND COALESCE(s.INVENNO,l.SOURCEINDEX)=?"
+            if search:
+                line_search = """CHARINDEX(?,a.FICHENO)>0 OR CHARINDEX(?,m.CODE)>0
+                    OR CHARINDEX(?,m.NAME)>0 OR CHARINDEX(?,n.CODE)>0"""
+                header = f"CHARINDEX(?,h.FICHENO)>0 OR {head_search}"
+                if wh<0:
+                    where += f" AND ({header} OR EXISTS ({match} AND ({line_search})))"
+                    args += [search]*7
+                else:
+                    where += f" AND EXISTS ({match} AND ({header} OR {line_search}))"
+                    args += [wh]+[search]*7
+            else:
+                where += f" AND EXISTS ({match})"
+                args.append(wh)
+    offset,limit = ((page-1)*60,60) if page else (0,50001)
+    rows = fetch(f"""SELECT h.LOGICALREF rid,h.FICHENO num,CONVERT(varchar(10),h.DATE_,23) dt,
+        {cols},COUNT(*) OVER() matches FROM {source} WHERE {where}
+        ORDER BY h.DATE_ DESC,h.LOGICALREF DESC OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY
+        OPTION(MAXDOP 2, RECOMPILE)""",tuple(args))
+    if len(rows)>50000:
+        raise ValueError("Excel için en fazla 50.000 kayıt seçin.")
+    docs = []
+    for r in rows:
+        values = [r["num"],r["dt"]]
+        related = []
+        if order:
+            values.extend([r["code"],r["title"]])
+            if not quick:
+                values.append(_amount(r["planned"]))
+            values.extend([_amount(r["produced"]),r["unit"],r["state"]])
+        else:
+            for parent,prefix in (("uretim","o"),("hizli","q")):
+                if r[prefix+"id"]:
+                    related.append(dict(kind=parent,ref=r[prefix+"id"],no=r[prefix+"no"],date=r[prefix+"dt"]))
+            values.extend([r["wh"],r["ono"],r["qno"],"Bağlı" if related else "Emir bağlantısı yok"])
+        docs.append(dict(kind=kind,ref=r["rid"],no=r["num"],date=r["dt"],headers=labels,
+                         values=values,related=related,lines=[]))
+    if not record:
+        return dict(rows=docs,total=rows[0]["matches"] if rows else 0,page=page) if page else docs
+    if not docs:
+        raise ValueError("Üretim kaydı bulunamadı veya iptal edilmiş.")
+    d = docs[0]
+    lines = fetch(f"""SELECT a.LOGICALREF fid,a.FICHENO num,a.TRCODE typ,CONVERT(varchar(10),a.DATE_,23) dt,
+        l.LOGICALREF lid,l.STOCKREF item,m.CODE code,m.NAME title,m.TRACKTYPE track,
+        COALESCE(s.INVENNO,l.SOURCEINDEX) wh,n.CODE lot,s.SLREF sl,s.LOGICALREF sid,u.CODE unit,
+        CASE WHEN s.LOGICALREF IS NOT NULL THEN s.MAINAMOUNT
+          ELSE l.AMOUNT*COALESCE(NULLIF(l.UINFO2,0),1)*1.0/COALESCE(NULLIF(l.UINFO1,0),1) END qty,
+        COUNT(*) OVER() matches FROM {p}_STFICHE a {joins}
+        LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=m.UNITSETREF AND u.MAINUNIT=1
+        WHERE {actual} AND a.{key}=?
+        ORDER BY a.DATE_,a.LOGICALREF,l.LOGICALREF,s.LOGICALREF
+        OFFSET {(movement-1)*200} ROWS FETCH NEXT 200 ROWS ONLY OPTION(MAXDOP 2, RECOMPILE)""",(record,))
+    d.update(columns=["Tür","Fiş no","Tarih","Ambar","Malzeme","Açıklama","LOT / seri","Miktar","Ana birim","Satır ref."],
+             movement=movement,movementCount=lines[0]["matches"] if lines else 0,
+             targets=[],targetCol=1 if order else 6,ids=[])
+    for r in lines:
+        label = r["lot"] or ("Takipsiz" if r["track"]==0 and not r["sid"] else "LOT / seri eksik")
+        d["lines"].append([PROD_LABELS[r["typ"]],r["num"],r["dt"],r["wh"],r["code"],r["title"],
+                           label,round(_amount(r["qty"]),6),r["unit"],r["lid"]])
+        line_id = r["sid"] or -r["lid"]
+        d["ids"].append(line_id)
+        target = None
+        if order:
+            target = dict(kind=PROD_CODES[r["typ"]],ref=r["fid"],no=r["num"],line=line_id)
+        elif r["track"]==1 and r["lot"] and r["sl"] and r["wh"] is not None and r["wh"]>=0:
+            target = dict(kind="lot",ref=r["item"],no=r["lot"],wh=r["wh"],lot=r["sl"])
         d["targets"].append(target)
     return d
 
