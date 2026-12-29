@@ -6,11 +6,30 @@ Logo Tiger kullanan ekipler için ücretsiz, bağımsız dönem sonu kontrol ara
 
 ## İlk kullanım
 
-1. GitHub Releases bölümünden LOGO-360-v1.0.1.zip dosyasını indirin ve bir klasöre çıkarın.
+1. GitHub Releases bölümünden LOGO-360-v1.1.0.zip dosyasını indirin ve bir klasöre çıkarın.
 2. **index.html** dosyasını güncel Chrome veya Edge ile açın. JavaScript dosyalarını aynı klasörde tutun. Dosyayla çalışırken internet, sunucu veya Python gerekmez.
 3. Firma, kapanış dönemi ve açılış dönemini yazıp **Tanım ekle** düğmesine basın. DEMO metinleri alan ipucudur. İlk açılışta kayıt veya hazır aşama yoktur.
 4. Kendi aşamalarınızı ekleyin, sıralayın ve tamamladıklarınızı işaretleyin. **Planları kaydet** ile tanımları ve aşamaları JSON olarak saklayın. Sonraki açılışta **Plan ekle** ile dosyayı yükleyin.
 5. Önce planı seçin, sonra rapor dosyalarını yükleyin. Plan değiştiğinde raporlar temizlenir. Dosyaların doğru şirkete ve döneme ait olduğunu kendiniz kontrol edin. Plan dosyası raporları içermez.
+
+## Gerçek Logo verileriyle yerel panel
+
+**Fiş ayrıntıları ve bağlı belgeler için** Windows üzerinde Python 3.10+, Microsoft SQL Server ODBC sürücüsü, Windows kimlik doğrulamalı bir DSN ve sadece okuma yetkili bir hesap hazırlayın. ZIP paketini bir klasöre çıkarıp o klasörde çalıştırın.
+
+    python -m pip install pyodbc
+    python panel.py
+
+DSN, firma ve dönem numarasını girin. Tarayıcı otomatik açılır. Gerekirse komut penceresindeki yerel adresi aynı bilgisayarda açın. Bu adresi paylaşmayın. Sunucu sadece bu bilgisayardan ve seçili firma/dönem için yanıt verir. Pencereyi kapattıktan sonra Ctrl+C ile sunucuyu durdurun. Kaynak sistemin güncel verileri yeni sorguda tekrar okunur.
+
+1. Firma ve dönemi seçin. Tarihler dönemden gelir. Listeyi seçip **Listele** düğmesine basın.
+2. Fişe tıklayın. Açıklama, ambar, miktar, fiyat, varsa LOT veya seri hareketleri ve bağlı belgeleri inceleyin. **Kaynağa dön** ile geldiğiniz fişe geri dönün. Önceki ve sonraki düğmeleri geçerli sayfa veya bağlantı listesi içinde çalışır.
+3. Bağlantılar aynı firma ve dönem içindeki Logo referanslarından okunur. Bağlı fiş, listenin tarih aralığının dışında olabilir. Aynı numara tek başına bağlantı sayılmaz. İptal edilen veya kaynak referansı olmayan belgeler gösterilmeyebilir.
+4. Cari ve hesap planı bakiyesi dönem başından bitiş günü sonuna kadar borç eksi alacaktır. Açılış kayıtları dahildir. Seçilen iki tarih ayrıntıdaki hareketleri sınırlar. Her hesap yalnız kendisine doğrudan kaydedilmiş tutarları gösterir. Üst hesaplarda alt hesap toplamı hesaplanmaz. Hareketsiz ve pasif kartlar listelenir.
+5. Çek ve senetlerde tarih filtresi vadeye uygulanır. Durum kartın güncel durumudur. Bordro hareketleri dönem kapsamındadır. Tanımlanmayan durumlar kaynak koduyla gösterilir.
+6. Hizmet kartlarında kod, açıklama, kart türü, ana birim ve KDV gösterilir. Tarih aralığı hizmet hareketlerine uygulanır. Cari ve hizmet hareketlerinden bağlı faturalara geçebilirsiniz.
+7. **Excel’e aktar** filtrelenmiş listeyi indirir. Tek fiş çıktısı zenginleştirilmiş satır bilgilerini içerir. Cari, hesap ve hizmet hareketleri 200’lük sayfalar halinde gelir. Kart ayrıntısındaki Excel düğmesi sadece görüntülenen hareket sayfasını içerir. Tutarlar için yerel para biriminin TL olduğu varsayılır.
+
+**index.html** dosyasını doğrudan açmak, sunucusuz dosya modunu başlatır. Bu mod ve tek seferlik HTML raporları canlı SQL sorgusu çalıştırmaz. Demo verileri yalnız tanıtım sayfasındadır.
 
 ## Belgeler ve açık miktarlar
 

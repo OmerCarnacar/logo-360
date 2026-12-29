@@ -3,6 +3,8 @@ from datetime import date, timedelta
 
 
 def documents(fetch, firm, period, kind, first, last, page=0, search="", status="", field="no", summary=False, record=0):
+    if kind in CARDS:
+        return cards(fetch,firm,period,kind,first,last,page,search,record)
     if kind not in ('talep','alis','satis','acik','irsaliye','fatura','fis'):
         raise ValueError("Belge türünü seçin.")
     if type(firm) is not int or type(period) is not int or not 1 <= firm <= 999 or not 1 <= period <= 99:
@@ -127,7 +129,13 @@ def documents(fetch, firm, period, kind, first, last, page=0, search="", status=
             typ=r["typ"],customer=r["customer"],amount=float(r["amount"]) if r["amount"] is not None else None,
             status="Kayıtlı",links=[],lineCount=by_id.get(r["rid"],0),lines=None) for r in rows],
             "page":page,"total":ids[0]["n"]}
-    sql = f"""SELECT TOP (50001) h.LOGICALREF rid,h.FICHENO doc,CONVERT(varchar(10),h.DATE_,23) dt,
+    more = ""
+    if record:
+        name = "i.NAME" if kind=="talep" else "CASE WHEN l.LINETYPE=4 THEN v.DEFINITION_ ELSE i.NAME END"
+        customer_name = "NULL" if kind=="talep" else "c.DEFINITION_"
+        dest = "h.DESTINDEX" if head=="STFICHE" else "NULL"
+        more = f"{name} itemname,{customer_name} customername,h.SOURCEINDEX wh,{dest} dest,l.SOURCEINDEX linewh,l.PRICE price,"
+    sql = f"""SELECT TOP (50001) {more} h.LOGICALREF rid,h.FICHENO doc,CONVERT(varchar(10),h.DATE_,23) dt,
        {code} typ,{client} customer,{state} stat,{link} related,{total} amount,
        l.LOGICALREF lid,{item} item,u.CODE unit,l.AMOUNT qty,{shipped} done,
        {void} voidqty,{left} pending,{value} net,CONVERT(varchar(10),{due},23) due
@@ -147,16 +155,258 @@ def documents(fetch, firm, period, kind, first, last, page=0, search="", status=
         if r['rid'] not in result:
             result[r['rid']] = dict(kind=kind,ref=r['rid'],no=r['doc'],date=r['dt'],
                 typ=r['typ'],customer=r['customer'],amount=number(r['amount']),status=r['stat'],links=[],lines=[])
+            if record:
+                result[r['rid']].update(ids=[],warehouse=r["wh"],dest=r["dest"],customerName=r["customername"])
         doc = result[r['rid']]
         if r['related'] and r['related'] not in doc['links']:
             doc['links'].append(r['related'])
         if r['lid'] is not None:
             doc['lines'].append([r['item'],r['unit'],number(r['qty']),number(r['done']),number(r['voidqty']),
                                  number(r['pending']),number(r['net']),r['due'],r['related']])
+            if record:
+                doc["ids"].append(r["lid"])
+                doc["lines"][-1].extend([r["itemname"],r["linewh"],number(r["price"])])
     for doc in result.values():
         if kind in ('talep','satis','alis'):
             doc['status'] = 'Açık' if any(l[5] for l in doc['lines']) else 'Açık miktar yok'
     if page:
         return {"rows":list(result.values()),"page":page,"total":ids[0]["n"]}
     return list(result.values())
+
+
+CARDS = ("cari","cek","senet","hesap","hizmet")
+HEADS = {"talep":"DEMANDFICHE","alis":"ORFICHE","satis":"ORFICHE","fatura":"INVOICE",
+         "acik":"STFICHE","irsaliye":"STFICHE","fis":"STFICHE"}
+ST_TYPES = "1,2,3,6,7,8"
+
+
+def _prefix(firm, period):
+    if type(firm) is not int or type(period) is not int or not 1<=firm<=999 or not 1<=period<=99:
+        raise ValueError("Firma ve dönem seçin.")
+    f = f"LG_{firm:03d}"
+    return f, f"{f}_{period:02d}"
+
+
+def _links(fetch,p,kind,rid):
+    """Bağlantı anahtarı belge türü ve referanstır. Belge numarası sadece etikettir."""
+    edges = []
+    def edge(table,typ,source):
+        check = "" if table=="DEMANDFICHE" else " AND t.CANCELLED=0"
+        if table=="ORFICHE":
+            check += " AND t.TRCODE IN (1,2)"
+        edges.append(f"""SELECT DISTINCT {typ} kind,t.LOGICALREF rid,t.FICHENO doc,
+            CONVERT(varchar(10),t.DATE_,23) dt FROM {source.replace('$',p)}
+            JOIN {p}_{table} t WITH (READCOMMITTED) ON t.LOGICALREF=x.target
+            WHERE t.LOGICALREF>0{check}""")
+    order = "CASE WHEN t.TRCODE=1 THEN 'satis' ELSE 'alis' END"
+    stock = f"CASE WHEN t.TRCODE IN ({ST_TYPES}) THEN 'irsaliye' ELSE 'fis' END"
+    if kind=="talep":
+        edge("ORFICHE",order,"""(SELECT l.ORDFICHEREF target FROM $_ORFLINE l WITH (READCOMMITTED)
+            JOIN $_DEMANDLINE d ON d.LOGICALREF=l.DEMTRANSREF AND d.DEMANDFICHEREF=l.DEMFICHEREF
+            WHERE l.DEMFICHEREF=? AND l.CANCELLED=0) x""")
+        edge("STFICHE",stock,"""(SELECT l.STFICHEREF target FROM $_DEMANDPEGGING g WITH (READCOMMITTED)
+            JOIN $_STLINE l ON l.LOGICALREF=g.CHILDREF AND l.STOCKREF=g.ITEMREF
+            WHERE g.DEMANDFICHEREF=? AND g.CHILDTYPE=3 AND l.CANCELLED=0) x""")
+    elif kind in ("alis","satis"):
+        edge("DEMANDFICHE","'talep'","""(SELECT d.DEMANDFICHEREF target FROM $_ORFLINE l WITH (READCOMMITTED)
+            JOIN $_DEMANDLINE d ON d.LOGICALREF=l.DEMTRANSREF AND d.DEMANDFICHEREF=l.DEMFICHEREF
+            WHERE l.ORDFICHEREF=? AND l.CANCELLED=0) x""")
+        for table,col,typ in [("STFICHE","STFICHEREF",stock),("INVOICE","INVOICEREF","'fatura'")]:
+            edge(table,typ,f"""(SELECT l.{col} target FROM $_ORFLINE o WITH (READCOMMITTED)
+                JOIN $_STLINE l ON l.ORDTRANSREF=o.LOGICALREF
+                WHERE o.ORDFICHEREF=? AND o.CANCELLED=0 AND l.CANCELLED=0) x""")
+            edge(table,typ,f"""(SELECT l.{col} target FROM $_STLINE l WITH (READCOMMITTED)
+                WHERE l.ORDFICHEREF=? AND l.ORDTRANSREF=0 AND l.CANCELLED=0) x""")
+    else:
+        col = "INVOICEREF" if kind=="fatura" else "STFICHEREF"
+        edge("ORFICHE",order,f"""(SELECT o.ORDFICHEREF target FROM $_STLINE l WITH (READCOMMITTED)
+            JOIN $_ORFLINE o ON o.LOGICALREF=l.ORDTRANSREF
+            WHERE l.{col}=? AND o.CANCELLED=0 AND l.CANCELLED=0) x""")
+        edge("ORFICHE",order,f"""(SELECT l.ORDFICHEREF target FROM $_STLINE l WITH (READCOMMITTED)
+            WHERE l.{col}=? AND l.ORDTRANSREF=0 AND l.CANCELLED=0) x""")
+        if kind=="fatura":
+            edge("STFICHE",stock,"""(SELECT STFICHEREF target FROM $_STLINE WITH (READCOMMITTED)
+                WHERE INVOICEREF=? AND CANCELLED=0) x""")
+            edge("STFICHE",stock,"""(SELECT LOGICALREF target FROM $_STFICHE WITH (READCOMMITTED)
+                WHERE INVOICEREF=? AND CANCELLED=0) x""")
+        else:
+            edge("INVOICE","'fatura'","""(SELECT INVOICEREF target FROM $_STFICHE WITH (READCOMMITTED)
+                WHERE LOGICALREF=?) x""")
+            edge("INVOICE","'fatura'","""(SELECT INVOICEREF target FROM $_STLINE WITH (READCOMMITTED)
+                WHERE STFICHEREF=? AND CANCELLED=0) x""")
+            edge("DEMANDFICHE","'talep'","""(SELECT g.DEMANDFICHEREF target FROM $_STLINE l WITH (READCOMMITTED)
+                JOIN $_DEMANDPEGGING g ON g.CHILDREF=l.LOGICALREF AND l.STOCKREF=g.ITEMREF
+                WHERE l.STFICHEREF=? AND l.CANCELLED=0 AND g.CHILDTYPE=3) x""")
+    sql=" UNION ".join(edges)+" ORDER BY dt,kind,rid OPTION(MAXDOP 2, RECOMPILE)"
+    return [dict(kind=r["kind"],ref=r["rid"],no=r["doc"],date=r["dt"]) for r in fetch(sql,(rid,)*len(edges))]
+
+
+def detail(fetch,firm,period,kind,record,first,last,movement=1):
+    f,p=_prefix(firm,period)
+    if type(record) is not int or not 1<=record<=2147483647:
+        raise ValueError("Geçersiz referans.")
+    if kind in CARDS:
+        return cards(fetch,firm,period,kind,first,last,record=record,movement=movement)
+    if kind not in HEADS:
+        raise ValueError("Belge türü geçersiz.")
+    dates=fetch(f"SELECT CONVERT(varchar(10),DATE_,23) dt FROM {p}_{HEADS[kind]} WITH (READCOMMITTED) WHERE LOGICALREF=?",(record,))
+    if not dates or not dates[0]["dt"]:
+        raise ValueError("Belge bulunamadı.")
+    dt=dates[0]["dt"]
+    rows=documents(fetch,firm,period,kind,dt,dt,record=record)
+    if not rows:
+        raise ValueError("Belge bulunamadı veya iptal edilmiş.")
+    d=rows[0]
+    d["related"]=_links(fetch,p,kind,record)
+    d["links"]=[x["no"] for x in d["related"]]
+    lots={}
+    if kind not in ("talep","alis","satis"):
+        key="INVOICEREF" if kind=="fatura" else "STFICHEREF"
+        for r in fetch(f"""SELECT l.LOGICALREF lid,n.CODE lot,t.AMOUNT qty,u.CODE unit,t.INVENNO wh
+            FROM {p}_STLINE l WITH (READCOMMITTED)
+            JOIN {p}_SLTRANS t WITH (READCOMMITTED) ON t.STTRANSREF=l.LOGICALREF AND t.CANCELLED=0
+            JOIN {p}_SERILOTN n ON n.LOGICALREF=t.SLREF AND n.ITEMREF=t.ITEMREF
+            LEFT JOIN {f}_UNITSETL u ON u.LOGICALREF=t.UOMREF
+            WHERE l.{key}=? AND l.CANCELLED=0 ORDER BY l.LOGICALREF,t.LOGICALREF OPTION(MAXDOP 2, RECOMPILE)""",(record,)):
+            lots.setdefault(r["lid"],[]).append(f"{r['lot']} · {float(r['qty'] or 0):g} {r['unit'] or ''} (Ambar {r['wh']})")
+    for line,lid in zip(d["lines"],d.pop("ids")):
+        line.append(" / ".join(lots.get(lid,[])))
+    return d
+
+
+CS_TYPES={1:"Müşteri çeki",2:"Müşteri senedi",3:"Kendi çekimiz",4:"Borç senedimiz"}
+CS_STATES={1:"Portföyde",2:"Ciro edildi",3:"Teminatta",4:"Bankada tahsilde",5:"Protestolu tahsilde",
+           6:"İade",7:"Protestolu",8:"Tahsil edildi",9:"Kendi çekimiz",10:"Borç senedimiz",
+           11:"Karşılıksız",12:"Tahsil edilemiyor"}
+
+
+def cards(fetch,firm,period,kind,first,last,page=0,search="",record=0,movement=1):
+    if type(movement) is not int or not 1<=movement<=1000000:
+        raise ValueError("Hareket sayfası geçersiz.")
+    f,p=_prefix(firm,period)
+    start,end=date.fromisoformat(first),date.fromisoformat(last)
+    if start>end or end==date.max or len(search)>120 or type(page) is not int or not 0<=page<=1000000:
+        raise ValueError("Tarih, arama veya sayfa geçersiz.")
+    if kind not in CARDS or type(record) is not int or not 0<=record<=2147483647:
+        raise ValueError("Kart seçimini kontrol edin.")
+    until=end+timedelta(days=1)
+    instrument=kind in ("cek","senet")
+    where="c.LOGICALREF>0"
+    params=[]
+    if instrument:
+        docs="1,3" if kind=="cek" else "2,4"
+        where+=f" AND c.DOC IN ({docs}) AND c.CANCELLED=0"
+        if not record:
+            where+=" AND c.DUEDATE>=? AND c.DUEDATE<?"
+            params.extend([start,until])
+        columns=["Portföy no","Seri no","Tür","Vade","Durum","Tutar (TL)","Banka"]
+        source=f"{p}_CSCARD c WITH (READCOMMITTED)"
+        fields="""c.PORTFOYNO code,c.SERINO serial,c.DOC typ,c.CURRSTAT stat,c.AMOUNT amount,
+                  CONVERT(varchar(10),c.DUEDATE,23) due,c.BANKNAME bank"""
+        lookup=["c.PORTFOYNO","c.SERINO","c.BANKNAME"]
+        sort="c.DUEDATE,c.LOGICALREF"
+    else:
+        lookup=["c.CODE","c.DEFINITION_"]
+        sort="c.CODE,c.LOGICALREF"
+        fields="c.CODE code,c.DEFINITION_ title,c.ACTIVE inactive"
+        if kind=="hizmet":
+            source=f"""{f}_SRVCARD c WITH (READCOMMITTED)
+                LEFT JOIN {f}_UNITSETL u ON u.UNITSETREF=c.UNITSETREF AND u.MAINUNIT=1"""
+            fields+=",c.CARDTYPE typ,u.CODE unit,c.VAT vat"
+            columns=["Hizmet kodu","Açıklama","Kart türü","Ana birim","KDV (%)","Durum"]
+        else:
+            ledger=kind=="hesap"
+            table="EMUHACC" if ledger else "CLCARD"
+            tr="EMFLINE" if ledger else "CLFLINE"
+            key="ACCOUNTREF" if ledger else "CLIENTREF"
+            debit="t.DEBIT" if ledger else "CASE WHEN t.SIGN=0 THEN t.AMOUNT ELSE 0 END"
+            credit="t.CREDIT" if ledger else "CASE WHEN t.SIGN=1 THEN t.AMOUNT ELSE 0 END"
+            fields+=",a.dr,a.cr"+(",c.LEVEL_ lvl,c.SUBACCOUNTS subs" if ledger else "")
+            source=f"""{f}_{table} c WITH (READCOMMITTED) LEFT JOIN
+                (SELECT t.{key} card,SUM(CONVERT(decimal(29,6),{debit})) dr,
+                 SUM(CONVERT(decimal(29,6),{credit})) cr
+                 FROM {p}_{tr} t WITH (READCOMMITTED)
+                 WHERE t.CANCELLED=0 AND t.DATE_<? GROUP BY t.{key}) a ON a.card=c.LOGICALREF"""
+            params.append(until)
+            columns=["Hesap kodu" if ledger else "Cari kodu","Açıklama","Borç (TL)","Alacak (TL)",
+                     "Bakiye (TL)","Bakiye yönü","Durum"]+(["Seviye","Alt hesap"] if ledger else [])
+    if record:
+        where+=" AND c.LOGICALREF=?"
+        params.append(record)
+    if search:
+        where+=" AND ("+" OR ".join(f"CHARINDEX(?,{k})>0" for k in lookup)+")"
+        params.extend([search]*len(lookup))
+    paging=f" OFFSET {(page-1)*60} ROWS FETCH NEXT 60 ROWS ONLY" if page else ""
+    rows=fetch(f"""SELECT c.LOGICALREF rid,{fields},COUNT(*) OVER() matches
+        FROM {source} WHERE {where} ORDER BY {sort}{paging} OPTION(MAXDOP 2, RECOMPILE)""",tuple(params))
+    data=[]
+    for r in rows:
+        if not r["code"]:
+            r["code"]=f"Kodsuz (ref. {r['rid']})"
+        if instrument:
+            values=[r["code"],r["serial"],CS_TYPES[r["typ"]],r["due"],
+                    CS_STATES.get(r["stat"],"Durum kodu "+str(r["stat"])),float(r["amount"] or 0),r["bank"]]
+        else:
+            state={0:"Aktif",1:"Pasif"}.get(r["inactive"],"Tanımsız")
+            if kind=="hizmet":
+                typ={1:"Alınan hizmet",2:"Verilen hizmet"}.get(r["typ"],"Tür "+str(r["typ"]) if r["typ"] else "Tanımsız")
+                values=[r["code"],r["title"],typ,r["unit"],float(r["vat"]) if r["vat"] is not None else None,state]
+            else:
+                dr,cr=r["dr"] or 0,r["cr"] or 0
+                bal=round(dr-cr,2)
+                values=[r["code"],r["title"],float(dr),float(cr),float(bal),
+                        "Borç" if bal>0 else "Alacak" if bal<0 else "Dengede",state]
+                if ledger:
+                    values.extend([r["lvl"],r["subs"]])
+        data.append(dict(kind=kind,ref=r["rid"],no=r["code"],headers=columns,values=values,lines=[],related=[],links=[]))
+    if not record:
+        return dict(rows=data,page=page,total=rows[0]["matches"] if rows else 0) if page else data
+    if not data:
+        raise ValueError("Kart bulunamadı.")
+    d=data[0]
+    if instrument:
+        d["columns"]=["Tarih","Bordro no","Cari kodu","İşlem kodu","Durum"]
+        sql=f"""SELECT CONVERT(varchar(10),t.DATE_,23) dt,r.ROLLNO doc,c.CODE customer,t.TRCODE typ,t.STATUS stat
+              FROM {p}_CSTRANS t WITH (READCOMMITTED)
+              LEFT JOIN {p}_CSROLL r ON r.LOGICALREF=t.ROLLREF AND r.CANCELLED=0
+              LEFT JOIN {f}_CLCARD c ON t.CARDMD=5 AND c.LOGICALREF=t.CARDREF
+              WHERE t.CSREF=? AND t.CANCELLED=0 ORDER BY t.DATE_,t.LOGICALREF"""
+        for r in fetch(sql,(record,)):
+            d["lines"].append([r["dt"],r["doc"],r["customer"],r["typ"],CS_STATES.get(r["stat"],str(r["stat"]))])
+        return d
+    if kind=="hizmet":
+        d["columns"]=["Tarih","Fatura","Cari kodu","Miktar","Birim","Net (TL)"]
+        sql=f"""SELECT COUNT(*) OVER() matches,CONVERT(varchar(10),t.DATE_,23) dt,h.FICHENO doc,c.CODE customer,
+            t.AMOUNT qty,u.CODE unit,t.LINENET net,h.LOGICALREF inv
+            FROM {p}_STLINE t WITH (READCOMMITTED)
+            LEFT JOIN {p}_INVOICE h ON h.LOGICALREF=t.INVOICEREF AND h.CANCELLED=0
+            LEFT JOIN {f}_CLCARD c ON c.LOGICALREF=t.CLIENTREF
+            LEFT JOIN {f}_UNITSETL u ON u.LOGICALREF=t.UOMREF
+            WHERE t.STOCKREF=? AND t.LINETYPE=4 AND t.CANCELLED=0 AND t.DATE_>=? AND t.DATE_<?
+            ORDER BY t.DATE_ DESC,t.LOGICALREF DESC"""
+    else:
+        d["columns"]=["Tarih","Fiş no","Modül kodu","İşlem kodu","Borç (TL)","Alacak (TL)"]
+        join=(f"LEFT JOIN {p}_EMFICHE h ON h.LOGICALREF=t.ACCFICHEREF" if ledger else
+              f"LEFT JOIN {p}_INVOICE h ON t.MODULENR=4 AND h.LOGICALREF=t.SOURCEFREF AND h.CANCELLED=0")
+        extra=("h.FICHENO doc,h.MODULENO modnr,NULL inv" if ledger else
+               "COALESCE(h.FICHENO,t.TRANNO) doc,t.MODULENR modnr,h.LOGICALREF inv")
+        sql=f"""SELECT COUNT(*) OVER() matches,CONVERT(varchar(10),t.DATE_,23) dt,{extra},t.TRCODE typ,
+            {debit} dr,{credit} cr FROM {p}_{tr} t WITH (READCOMMITTED) {join}
+            WHERE t.{key}=? AND t.CANCELLED=0 AND t.DATE_>=? AND t.DATE_<? ORDER BY t.DATE_,t.LOGICALREF"""
+    sql+=f" OFFSET {(movement-1)*200} ROWS FETCH NEXT 200 ROWS ONLY OPTION(MAXDOP 2, RECOMPILE)"
+    movements=fetch(sql,(record,start,until))
+    if movement>1 and not movements:
+        raise ValueError("Hareketler değişti. Kartı yeniden açın.")
+    d.update(movement=movement,movementCount=movements[0]["matches"] if movements else 0)
+    invoices={}
+    for r in movements:
+        if kind=="hizmet":
+            line=[r["dt"],r["doc"],r["customer"],float(r["qty"] or 0),r["unit"],float(r["net"] or 0)]
+        else:
+            line=[r["dt"],r["doc"],r["modnr"],r["typ"],float(r["dr"] or 0),float(r["cr"] or 0)]
+        d["lines"].append(line)
+        if r["inv"]:
+            invoices[r["inv"]]=dict(kind="fatura",ref=r["inv"],no=r["doc"],date=r["dt"])
+    d["related"]=list(invoices.values())
+    return d
 

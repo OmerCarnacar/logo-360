@@ -15,14 +15,27 @@ td:last-child{min-width:230px;white-space:normal}th{background:#143951;color:whi
 .scroll{overflow:auto;max-height:58vh}b{color:#973821}.ok{color:#077665}label{display:grid;gap:4px}
 @media(max-width:740px){main{padding:8px}.cards{grid-template-columns:1fr 1fr;gap:5px}article,section,header{padding:12px}h1{font-size:24px}}
 @media print{.tools,details,button,footer{display:none!important}header{color:#15374b;background:white}.scroll{max-height:none;overflow:visible}table{font-size:9pt}td,th{white-space:normal;padding:4px}td:last-child{min-width:0}tr{break-inside:avoid}main,section{padding:0}}
+
+#docs .docRow{cursor:pointer}#docs .docRow:hover{background:#e0f4ef}
+#docs dialog{box-shadow:0 20px 80px #102d4855}#docs dialog::backdrop{background:#0e243e99}
+#docs dialog td:last-child{min-width:110px;max-width:360px;overflow-wrap:anywhere}
+#docs dialog .scroll{max-height:43vh}
+#docMeta,#edges{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap;margin:12px 0}
+#docMeta{padding:14px;background:#eef5fa;border-radius:10px}#docMeta span{display:grid;gap:3px}
+#edges{gap:7px;max-height:18vh;overflow:auto}#edges button{font-size:13px;padding:6px 10px}
+#docInfo,#docCaption{color:#4b637b;font-size:14px}#docInfo{font-weight:600}
+#docs input[type=search]{min-width:215px}
+@media(max-width:600px){#docs dialog{padding:10px!important}#docs td,#docs th{padding:8px;font-size:13px}}
 </style></head>
 <body><main>
-<header class="flex"><div><small>LOGO 360 &nbsp; · &nbsp; v1.0.1</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
+<header class="flex"><div><small>LOGO 360 &nbsp; · &nbsp; v1.1.0</small><h1>Kapanış ile açılış tutuyor mu?</h1><p id="subtitle">Kapanış → Açılış</p></div><button id="print">Raporu yazdır</button></header>
 <section><div class="flex"><h2>Firma, dönem ve aşamalar</h2><select id="pick" aria-label="Plan"><option value="">Yeni tanım</option></select><button id="save">Planları kaydet</button><label>Plan ekle<input id="restore" type="file" accept=".json"></label></div>
 <p>Başlarken kendi tanımınızı ekleyin. Plan değişince ekrandaki raporlar temizlenir. Kapatmadan önce planlarınızı dosyaya kaydedin.</p>
 <div class="flex"><label>Firma<input id="company" placeholder="DEMO" maxlength="120"></label><label>Kapanış dönemi<input id="closing" placeholder="DEMO A" maxlength="120"></label><label>Açılış dönemi<input id="opening" placeholder="DEMO B" maxlength="120"></label>
 <button id="create" class="primary">Tanım ekle</button><button id="edit">Güncelle</button><button id="remove">Sil</button></div>
 <hr style="border:1px solid #eef3f6;margin:16px 0"><div class="flex"><input id="newStep" maxlength="120" placeholder="Aşama adı"><button id="stepAdd">Aşama ekle</button><span id="progress"></span></div><div id="steps"></div></section>
+<details style="margin:0 0 16px"><summary>Logo bağlantısıyla fişleri ve hesapları inceleyin</summary>
+<aside>Bağlı belge geçişleri, cari bakiyeler, çek ve senetler, hesap planı ve hizmet kartları için yerel SQL ekranını kullanın. Windows üzerinde okuma yetkili bir ODBC bağlantısı kurduktan sonra paket klasöründe <code>python panel.py</code> çalıştırın. Kurulum adımları README.md dosyasındadır.</aside></details>
 <section id="docs"></section>
 <div class="cards"><article>Kontrol bekleyen<strong id="problems"></strong></article><article>Stok ve lot farkı<strong id="stock"></strong></article><article>Yetki incelemesi<strong id="rights"></strong></article><article>Eşleşen<strong id="ok"></strong></article></div>
 <section>

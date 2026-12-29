@@ -1,14 +1,13 @@
-## LOGO 360 · Dönem devri için ücretsiz kontrol aracı
+## LOGO 360 v1.1.0
 
-**LOGO-360-v1.0.1.zip** dosyasını indirin, klasöre çıkarın ve **index.html** dosyasını açın. Tarayıcıda dosyalarla çalışmak için ek kurulum gerekmez.
+[Tanıtım ve interaktif demo](https://omercarnacar.github.io/logo-360/#demo) · [Kurulum kılavuzu](https://github.com/OmerCarnacar/logo-360#readme)
 
-- SQL okuyucusunda fiş, cari, malzeme ve açık miktar filtreleriyle yalnız istediğiniz kayıtları çekebilirsiniz. Büyük listelerde **--sayfa 1** ilk 60 fişi getirir. Bu seçenekle Excel de yalnız o sayfayı içerir.
-- Firma, dönem ve aşamalar boş gelir. Kendi devir planınızı oluşturup dosyaya kaydedebilirsiniz.
-- Talep, satınalma ve satış siparişlerini fiş bazında inceleyebilir, karşılanan ve kalan miktarları görebilirsiniz.
-- Faturalanmamış irsaliyeleri, fatura bağlantılarını ve stok fişlerini kontrol edebilirsiniz.
-- Tek fişi veya filtrelenmiş listenin tamamını gerçek Excel dosyası olarak indirebilirsiniz.
-- Stok, LOT, cari, banka, kasa ve ambar yetkilerini iki dönem arasında karşılaştırabilirsiniz.
+**LOGO-360-v1.1.0.zip** dosyasını indirin ve klasöre çıkarın.
 
-İsteğe bağlı SQL okuyucusu için Python, pyodbc ve okuma yetkili Windows ODBC bağlantısı gerekir. Dosya şablonları ve çalıştırma adımları README.md içindedir.
+- **Yerel SQL paneli** için okuma yetkili Windows ODBC bağlantısı, Python 3.10+ ve pyodbc gerekir. Paket klasöründe **python panel.py** çalıştırın. Firma ve dönem seçerek kendi verilerinizi inceleyin.
+- Talepler, satınalma ve satış siparişleri, irsaliyeler, faturalar ve stok fişleri arasında Logo referanslarıyla geçiş yapabilirsiniz. Kalemlerde varsa LOT ve seri hareketleri görünür.
+- Cari bakiyeleri, çek ve senet bordrolarını, pasif ve hareketsiz hesaplar dahil hesap planını ve hizmet kartlarını inceleyebilirsiniz.
+- Filtrelenmiş listeyi veya tek fişi Excel'e aktarabilirsiniz. Kart hareketleri ve bu hareketlerin Excel çıktısı sayfa başına 200 kayıtla sınırlıdır.
+- **Dosya modu** için index.html dosyasını açın. Firma, dönem ve aşamaları kendi ihtiyaçlarınıza göre tanımlayın.
 
-Bu bağımsız araç ERP kayıtlarını değiştirmez. Yerel raporlar ticari veri içerebilir. Yalnız boş dağıtım paketini paylaşın.
+Kendi yerel bağlantı adresinizi, planlarınızı, SQL raporlarınızı ve Excel çıktılarını paylaşmayın. Araç bağımsız ve ücretsizdir. ERP kayıtlarını değiştirmez.
